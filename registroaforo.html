@@ -1103,7 +1103,11 @@
                 return;
             }
             try {
-                const { data, error } = await getClient().from('inscritos').select('*').eq('cedula', cedula).eq('evento_id', ev.id).maybeSingle();
+                // .limit(1) y no maybeSingle(): con 2+ filas por cedula (la UNIQUE
+                // de ADR-068 puede no estar desplegada) maybeSingle responde 406 y
+                // esta pantalla degradaba a "no encontrado" sin mostrar el QR.
+                const { data: dupRows, error } = await getClient().from('inscritos').select('*').eq('cedula', cedula).eq('evento_id', ev.id).limit(1);
+                const data = (dupRows && dupRows[0]) || null;
                 if (loading) loading.style.display = 'none';
                 if (error || !data) { if (noEnc) noEnc.style.display = 'block'; return; }
                 window.__dupData = data;

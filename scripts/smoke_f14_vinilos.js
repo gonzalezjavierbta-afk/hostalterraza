@@ -160,7 +160,7 @@ check('admin: theme noche-avalon -> f13', /'noche-avalon'\s*:\s*'f13'/.test(admi
 check('admin: card data-theme noche-avalon', /data-theme="noche-avalon"/.test(admin));
 check('admin: input ld-boletos-link', /id="ld-boletos-link"/.test(admin));
 check('admin: read-back boletos.link', /set\('ld-boletos-link'/.test(admin));
-check('admin: write boletos.link', /link:\s*_bLOk/.test(admin));
+check('admin: write boletos.link', /link:\s*lOk/.test(admin) && /_prevBuildBoletos\(\)/.test(admin));
 
 // 12) Modulo PLAYLIST encendido (v1.2 del silo): el kernel IoC apaga toda
 //     section y el silo debe activarla. Sin estas reglas el embed de Spotify se

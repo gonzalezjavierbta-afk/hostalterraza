@@ -1053,7 +1053,11 @@ if (document.getElementById('db-poster-img')) {
                         };
                         try {
                             // Anti-duplicado por whatsapp + evento_id
-                            const { data: dup } = await sbClient.from('inscritos').select('id').eq('whatsapp', whatsapp).eq('evento_id', ev.id).maybeSingle();
+                            // Anti-duplicado por whatsapp + evento_id. .limit(1) y no
+                            // maybeSingle(): con 2+ filas repetidas respondia 406 y el
+                            // flujo caia al INSERT, creando un duplicado mas.
+                            const { data: dupRows } = await sbClient.from('inscritos').select('id').eq('whatsapp', whatsapp).eq('evento_id', ev.id).limit(1);
+                            const dup = (dupRows && dupRows[0]) || null;
                             if (dup) {
                                 logStatus(`LINK: WhatsApp ya registrado en este evento; redirigiendo a comunidad (${dup.id}).`, "LINK");
                             } else {

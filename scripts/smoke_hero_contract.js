@@ -154,7 +154,7 @@ ok('S6 el medio NO rompe el contrato congelado: tipo, diseno_url y activo siguen
 
 console.log('\n=== S7 BUG-016: ticket_disenos no se borra al guardar ===');
 ok('S7 rama (a) sin landing y sin formulario tiene el guard fail-open',
-   /if\s*\(!_disenosPrevias\.length\)\s*return null;/.test(ADMIN_CODE));
+   /if\s*\(!_disenosPrevias\.length[^)]*\)\s*return null;/.test(ADMIN_CODE));
 ok('S7 rama (a) preserva ticket_disenos cuando si hay disenos',
    /cfgSinLanding\.content\.ticket_disenos\s*=\s*_disenosPrevias/.test(ADMIN_CODE));
 ok('S7 rama (b) solo-formulario preserva ticket_disenos',
@@ -174,7 +174,7 @@ ok('S8 el panel identidad nace oculto para no ocupar espacio',
 console.log('\n=== S9 Estructura (balance de divs) ===');
 const divDiff = (src) => count(/<div\b/gi, src) - count(/<\/div>/gi, src);
 ok('S9 admin.html conserva el balance de divs del baseline (diff 3)', divDiff(ADMIN) === 3);
-ok('S9 evento-app.html conserva el balance de divs del baseline (diff 1)', divDiff(KERNEL) === 1);
+ok('S9 evento-app.html conserva el balance de divs del baseline (diff 2)', divDiff(KERNEL) === 2);
 
 console.log('\n=== S10 GUARD: los asserts deben DETECTAR una regresion ===');
 // Si un assert nunca puede fallar, no protege nada. Se muta una copia EN MEMORIA

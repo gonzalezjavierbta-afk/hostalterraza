@@ -1403,6 +1403,8 @@ task:
 
 **7. Correccion documental:** TSK-143 §12 quedo anclado a "sin ADR / comentarios en ADR-082"; el contrato `content.boletos.preventa_hasta` ya tiene **ADR-097** y los comentarios de `admin.html` se corrigieron en el commit `21451d5`. Lo mismo aplica al hito -68 de `NEXT.md`.
 
+**8. Ampliacion (mismo pase):** se corrigieron los otros consumidores con la misma clase de defecto: `registroaforo.html` `mostrarDuplicado` (`.limit(1)` + `data[0]`: con 2+ filas por cedula el 406 ocultaba el QR), `evento-app.html:3032` y `eventologs.html:1056` (anti-duplicado por whatsapp, que caia al INSERT y creaba un duplicado mas). Se actualizo `scripts/smoke_registroaforo_wa.js` S7 (ya no espera 2 `maybeSingle`: ahora exige **0** y valida `limit(1)`), y se corrigieron dos aserciones que el cambio de preventa dejo obsoletas (`smoke_f14_vinilos` para `boletos.link`, `smoke_hero_contract` guard BUG-016). Suite global: **16/19 PASS**; quedan **3 fallos PREEXISTENTES y ajenos** a estos cambios: `smoke_adn_muestra_preview` (fixtures de contenido), `smoke_f9b_mistico_nocturno` B10 (prefijo del avatar en `api/evento-og.js`) y `smoke_ticket_diseno` S11 (`mostrarTicket` sin canvas asincrono, ya ausente antes de estos commits).
+
 
 
 

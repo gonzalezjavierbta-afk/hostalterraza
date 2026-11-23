@@ -230,9 +230,13 @@ function main() {
     'S7 ningun pre-check combina select("id") con maybeSingle() (fallaba con >1 fila y seguia insertando)');
   ok(jsCode.indexOf('dupErr') !== -1, 'S7 el error del pre-check se propaga en vez de ignorarse');
   ok(jsCode.indexOf('dup && dup.length > 0') !== -1, 'S7 el pre-check evalua el arreglo, no solo truthiness');
-  /* Quedan 2 maybeSingle() y ambos son legitimos: la atribucion del
-     invitador (?ref=) y mostrarDuplicado, que lee la fila para pintarla. */
-  eq(countIn(jsCode, 'maybeSingle()'), 2, 'S7 quedan 2 maybeSingle(), ambos intencionales');
+  /* mostrarDuplicado tambien usa .limit(1): con 2+ filas por cedula el
+     maybeSingle respondia 406 y la pantalla degradaba a "no encontrado". */
+  ok(jsCode.indexOf(".from('inscritos').select('*').eq('cedula', cedula).eq('evento_id', ev.id).limit(1)") !== -1,
+    'S7 mostrarDuplicado usa .limit(1)');
+  var quedanMaybe = jsLines.filter(function (l) { return /maybeSingle\(\)/.test(l); });
+  eq(quedanMaybe.length, 0,
+    'S7 el flujo de registro ya no usa maybeSingle() (invitador y mostrarDuplicado usan limit(1))');
   ok(jsCode.indexOf('if (error || !data)') !== -1,
     'S7 mostrarDuplicado maneja su error (degrada a "no encontrado", no queda en blanco)');
 
