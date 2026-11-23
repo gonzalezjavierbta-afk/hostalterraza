@@ -60,6 +60,8 @@ estructura: indice-v1 (2026-10-01)
 
 > **Delta por TSK-141: admin.html +31/-14 (2026-11-11)**
 
+> **Delta por PREVENTA CONFIGURABLE POR EVENTO + KPI/DONUT DE PREVENTA EN EL PANEL (2026-11-23, linea agregada, sin reescribir las de arriba):** **+1 entrada / +1 abierta = TSK-143**. Contrato nuevo **dentro del JSONB existente**: `eventos.config_landing.content.boletos.preventa_hasta` (ISO con offset `-05:00`). **0 DDL, 0 migraciones, 0 columnas, 0 endpoints**: **1 solo archivo**, `admin.html` **+173 / -12**, y el corte **solo lo lee el Panel** (la pagina publica y `js/promo-cutoff.js` quedan intactos). Nace **ABIERTA** porque el codigo esta **sin commit y sin desplegar**. **Con ADR**: **ADR-097** (`DECISIONS.md`, 2026-11-23) documenta el contrato; 096 no se renumera (ya existia en el repo como migracion). Cifras absolutas NO recontadas en este cierre (ADR-006): se declaran como delta. Las lineas de totales anteriores se conservan intactas por Cero Borrado documental (Oro #2/#3).
+
 #### 🔴 ALTA PRIORIDAD / EN COLA INMEDIATA
 
 | ID | Responsable | Título | Bloque | Detalle |
@@ -1352,6 +1354,37 @@ task:
 **5. Deuda tecnica conocida (registrada, NO reparada en esta tarea):**
 * (a) El RPC `enviar_email_registro` **NO envia `evento_id`** en el payload (`migrations/adr076_enviar_email_seguro.sql`). La Edge Function resuelve el evento por `inscripcion.eventoId` -> `eventoSlug` -> fallback `inscritos.email` (registro mas reciente): con un email registrado en varios eventos, el correo podria tomar la promo del **evento equivocado**. Fix futuro: anadir `evento_id` al jsonb del RPC (requiere migracion, **gate §2**).
 * (b) `api/evento-og.js:107` construye `og:url` con el host del request: accedido por un host de preview, se emite tal cual. Requiere normalizacion a dominio canonico (tarea aparte).
+
+### TSK-143 - Preventa configurable por evento + KPI/donut de entradas en preventa en el Panel (2026-11-23) - IMPLEMENTADO EN WORKING TREE, PENDIENTE DE COMMIT Y DESPLIEGUE
+
+**0. Estado real (ADR-006, 2026-11-23, verificado contra el archivo):** feature **implementada y certificada en el working tree** sobre **1 solo archivo** (`admin.html`, `git diff --numstat` = **+173 / -12**); **sin commit y sin despliegue**. **0 DDL, 0 migraciones, 0 columnas nuevas, 0 endpoints nuevos**: el corte vive **dentro del JSONB existente** `eventos.config_landing.content.boletos`, asi que no hay nada que aplicar en la base.
+
+**1. Que hace:** (a) el admin deja fijar por evento **hasta cuando corre la preventa**; (b) el Panel (sub-tab Resumen) muestra cuantas entradas se vendieron **antes de ese corte** (tarjeta KPI) y desdobla el donut de tipos entre **preventa** y **taquilla**.
+
+**2. Contrato (una clave nueva, sin DDL):** `eventos.config_landing.content.boletos.preventa_hasta` = string ISO con **offset de Colombia**, formato `YYYY-MM-DDTHH:mm:00-05:00`. Normalizacion (`_prevNormalizarCorte`, `admin.html:5843-5861`): **fecha sin hora** -> `23:59`; **hora invalida** -> se descarta el corte (`null`); **sin fecha** -> no se escribe el corte (`null`). El resto del objeto (`preventa`, `taquilla`, `link`) conserva su contrato actual (ADR-082).
+
+**3. UI (Admin > Contenido > Boleteria):** bloque **"Corte de preventa"** (`admin.html:819-826`) con `#ld-boletos-prev-fecha` (`type="date"`, `:823`) y `#ld-boletos-prev-hora` (`type="time"`, **opcional**, `:824`); el texto de ayuda (`:826`) declara la regla: si se deja vacio se usa la hora de inicio del evento, y hora vacia con fecha = `23:59`.
+
+**4. Persistencia blindada contra la clase BUG-016:** `_prevBuildBoletos()` (`:5942-5955`) es la **unica fuente** del objeto `boletos` en todas las ramas de `_buildConfigLanding`: pre-lectura **antes** de los retornos tempranos (`:5974`), rama sin landing (`:5980`), rama solo formulario (`:5997`) y literal del objeto (`:6134-6142`). Un corte cargado ya obliga a emitir `cfg` aunque no haya landing ni formulario (`:5976`), de modo que el re-guardado no puede borrarlo en silencio.
+
+**5. Lectura / backfill de UI:** `_poblarContenidoWizard` reabre el ISO guardado en los dos inputs con asignacion directa de `.value` (`:7605-7613`; `set()` ignora `null` y dejaria valores viejos); `_limpiarWizardCompleto` incluye ambos IDs en la lista de reset (`:7416-7417`).
+
+**6. Panel (sub-tab Resumen):** **septima tarjeta KPI "Preventa"**, `#pn-preventa` (`:1795-1803`, pintada en `:10879`); el donut **"Distribucion por tipo"** usa las claves `pago_prev` = "Por pago - preventa" y `pago_taq` = "Por pago - taquilla" (`:10915-10925`), con color propio cada una (`:11371`).
+
+**7. Regla de negocio (una sola lectura del corte, sin query nueva):** `_prevCortes` se arma una vez por evento (`:10846-10847`) y hereda los filtros ya aplicados de la lista (excluye Comunidad WhatsApp, `:10842`). Cuenta **solo** `inscritos.tipo === 'pago'` con `created_at` **estrictamente menor** al corte (`_prevEsCompraPreventa`, `:5928-5936`). Corte resuelto **fail-closed** en este orden (`_prevCorteEventoMs`, `:5915-5924`): **(a)** `content.boletos.preventa_hasta` (`_prevCorteDesdeContenido`, `:5865-5884`, tolera `config_landing`/`content`/`boletos` como objeto o string JSON); **(b)** columna `evento_inicio` (**ADR-073**; si no esta aplicada en la BD, `Date.parse` no es finito y la rama queda **inerte**); **(c)** `fecha` + `hora` del evento interpretadas en **America/Bogota** (UTC-05:00), acepta el legado `DD/MM/YYYY` y **sin hora no hay corte** (`_prevFechaHoraMs`, `:5888-5910`).
+
+**8. Evento sin corte calculable:** el registro **no cuenta** como preventa y el donut conserva la **clave historica `pago`** sin desdoblar (`:10917-10923`): el grafico de los eventos viejos queda igual que antes.
+
+**9. Fuera de alcance en esta entrega:** el corte **NO afecta la pagina publica** ni `js/promo-cutoff.js` (`promo.fin` es independiente y no se toco): **solo lo lee el Panel**. Mientras no haya commit, el codigo es **inerte en produccion**.
+
+**10. Verificacion ejecutada (QA, 2026-11-23):** `node --check` -> **2/2** bloques inline de `admin.html`; balance de `div` -> **delta 0** (conteo literal del archivo: **1643** `<div` / **1640** `</div>`, frente a HEAD **1635/1632**: **mismo desbalance 3 preexistente**, no atribuible a este cambio); **simetria** de los IDs nuevos entre el alta, el backfill y el reset (ninguno queda sin leer o sin limpiar); smoke de los helpers puros en `node vm` -> **11/11** (normalizacion a ISO `-05:00`, hora vacia = `23:59`, hora y fecha invalidas, las 3 fuentes del corte en orden, `pago` vs `pago_prev`/`pago_taq`, evento sin corte). **No se creo archivo permanente en `scripts/`:** el smoke fue de sesion.
+
+**11. Riesgo conocido y aceptado:** `(a)` **corregido**: si se edita el corte con el Panel ya cargado, `_eventos` en memoria se parchea al guardar (`:7939-7943`), porque sin ese parche el KPI y el donut seguian mostrando el corte anterior hasta recargar; `(b)` **persiste** el comportamiento historico: en eventos con `evento_inicio` o `fecha` pasada, las compras anteriores a ese instante se clasifican como **preventa** aunque la preventa real ya hubiera cerrado (la rama (b)/(c) del corte es una aproximacion declarada, no una venta verificada).
+
+**12. Pendiente de decision (NO abierto en este pase):** el contrato `content.boletos.preventa_hasta` **no tiene ADR propio**: el **gate de arquitectura no esta abierto**. Los comentarios del codigo lo anclan a **"ADR-082"** (`:6135`, `:10844`, `:10917`), que es el ADR del contrato `boletos.link|url` del silo f14 y **no cubre** este corte; si Direccion pide ADR, nace con **ID nuevo** y esos comentarios se corrigen entonces. Constancia en `NEXT.md` hito **-68**.
+
+**13. Pendientes operativos:** **commit + push** de `admin.html` y **despliegue** en `taquilladirecta.com`; smoke visual en el Panel con un evento que tenga compras `pago` a ambos lados del corte (tarjeta "Preventa" + leyenda del donut).
+
 
 
 

@@ -816,6 +816,14 @@ tr:hover td{background:var(--surface)}
                 <div class="fg"><label style="font-size:11px">Taquilla</label><input id="ld-boletos-taquilla" placeholder="Ej. $60.000" style="font-size:12px"></div>
               <div class="fg"><label style="font-size:11px">Link de ticketera (opcional)</label><input id="ld-boletos-link" type="url" placeholder="https://... (vacio = usa WhatsApp)" style="font-size:12px"></div>
               </div>
+              <!-- Corte de preventa: alimenta content.boletos.preventa_hasta (ISO -05:00).
+                   Solo lo LEE el Panel (KPI Preventa + donut); el render publico lo ignora. -->
+              <div style="font-size:11px;font-weight:500;color:var(--ink3);text-transform:uppercase;letter-spacing:.08em;margin:.75rem 0 .4rem">Corte de preventa</div>
+              <div class="grid2">
+                <div class="fg"><label style="font-size:11px">Preventa hasta — fecha</label><input type="date" id="ld-boletos-prev-fecha" style="font-size:12px"></div>
+                <div class="fg"><label style="font-size:11px">Preventa hasta — hora (opcional)</label><input type="time" id="ld-boletos-prev-hora" style="font-size:12px"></div>
+              </div>
+              <div style="font-size:11px;color:var(--ink3);line-height:1.5">El panel cuenta como preventa las compras (tipo pago) anteriores a este corte. Si lo dejas vacío se usa la hora de inicio del evento. La hora vacía con fecha = 23:59.</div>
             </div>
             <div id="ld-campo-whatsapp" class="fg cont-tab-panel" data-cont-tab="whatsapp" style="display:none"><label style="font-size:12px">WhatsApp de contacto — número internacional sin + (57...)</label><input id="ld-whatsapp-tel" placeholder="Ej. 573001234567" style="font-size:12px"></div>
             <!-- BANNERS EDITORIALES f9b - contrato congelado content.banners[0..1] -->
@@ -1784,14 +1792,15 @@ tr:hover td{background:var(--surface)}
     </div>
 
     <div data-pnl-tab="resumen">
-    <!-- KPIs principales: fila de 6 -->
-    <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-bottom:1.25rem">
+    <!-- KPIs principales: fila de 6 + Preventa -->
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-bottom:1.25rem">
       <div class="stat"><div class="stat-n" id="pn-total">—</div><div class="stat-l">Inscritos</div></div>
       <div class="stat"><div class="stat-n" id="pn-asist" style="color:var(--green)">—</div><div class="stat-l">Asistencia %</div></div>
       <div class="stat"><div class="stat-n" id="pn-noshow" style="color:var(--red)">—</div><div class="stat-l">No-show %</div></div>
       <div class="stat"><div class="stat-n" id="pn-nevs">—</div><div class="stat-l">Sesiones</div></div>
       <div class="stat"><div class="stat-n" id="pn-frec" style="color:var(--gold-d)">—</div><div class="stat-l">Frecuentes %</div></div>
       <div class="stat"><div class="stat-n" id="pn-hora-pico" style="color:var(--teal)">—</div><div class="stat-l">Hora pico</div></div>
+      <div class="stat"><div class="stat-n" id="pn-preventa" style="color:#B8860B">—</div><div class="stat-l">Preventa</div></div>
     </div>
 
     <!-- Fila 1: Inscritos vs asistencia + tipos -->
@@ -5822,6 +5831,129 @@ function _leerPromoForm() {
   return { activa: activa, sponsor: sponsor, texto: texto, fin: fin };
 }
 
+// ══════════════════════════════════════════════════════════
+// PREVENTA - corte por evento (helpers puros, sin DOM)
+// Fuente unica de verdad para el wizard (normalizacion al guardar) y para el
+// Panel (KPI Preventa + desglose del donut). Fail-closed: dato sucio -> null.
+// Universo de compra: inscritos.tipo === 'pago' y created_at < corte del evento.
+// ══════════════════════════════════════════════════════════
+
+// Normaliza el corte del formulario (input date + input time) a ISO con offset
+// -05:00. Sin fecha -> null. Hora vacia -> 23:59 (fin del dia). Hora invalida -> null.
+function _prevNormalizarCorte(fecha, hora) {
+  try {
+    var f = (fecha == null ? '' : String(fecha)).trim();
+    if (!f) return null;
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(f);
+    if (!m) return null;
+    var mo = +m[2], d = +m[3];
+    if (!(mo >= 1 && mo <= 12) || !(d >= 1 && d <= 31)) return null;
+    var h = (hora == null ? '' : String(hora)).trim();
+    if (!h) h = '23:59';
+    var mh = /^(\d{1,2}):(\d{2})/.exec(h);
+    if (!mh) return null;
+    var hh = +mh[1], mi = +mh[2];
+    if (!(hh >= 0 && hh <= 23) || !(mi >= 0 && mi <= 59)) return null;
+    var pad = function(n) { return (n < 10 ? '0' : '') + n; };
+    var iso = m[1] + '-' + m[2] + '-' + m[3] + 'T' + pad(hh) + ':' + pad(mi) + ':00-05:00';
+    return isFinite(Date.parse(iso)) ? iso : null;
+  } catch (e) { return null; }
+}
+
+// Lee content.boletos.preventa_hasta desde config_landing. Acepta config_landing
+// como objeto o como string JSON (idem content y boletos). Devuelve ms o null.
+function _prevCorteDesdeContenido(cfgLanding) {
+  try {
+    var cfg = cfgLanding;
+    if (typeof cfg === 'string') { try { cfg = JSON.parse(cfg); } catch (e1) { return null; } }
+    if (!cfg || typeof cfg !== 'object') return null;
+    var content = cfg.content;
+    if (typeof content === 'string') { try { content = JSON.parse(content); } catch (e2) { return null; } }
+    if (!content || typeof content !== 'object') return null;
+    var b = content.boletos;
+    if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e3) { return null; } }
+    if (!b || typeof b !== 'object') return null;
+    var v = b.preventa_hasta;
+    if (v && typeof v === 'object') v = v.iso || v.valor || v.fecha || null;
+    if (typeof v !== 'string') return null;
+    v = v.trim();
+    if (!v) return null;
+    var ms = Date.parse(v);
+    return isFinite(ms) ? ms : null;
+  } catch (e) { return null; }
+}
+
+// Interpreta fecha + hora de la fila eventos como America/Bogota (UTC-05:00).
+// Acepta fecha YYYY-MM-DD y el legado DD/MM/YYYY. Sin hora -> null (no se inventa).
+function _prevFechaHoraMs(fecha, hora) {
+  try {
+    var f = (fecha == null ? '' : String(fecha)).trim();
+    var h = (hora == null ? '' : String(hora)).trim();
+    if (!f || !h) return null;
+    var y, mo, d;
+    var mIso = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(f);
+    if (mIso) { y = +mIso[1]; mo = +mIso[2]; d = +mIso[3]; }
+    else {
+      var mLeg = /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/.exec(f);
+      if (!mLeg) return null;
+      d = +mLeg[1]; mo = +mLeg[2]; y = +mLeg[3];
+    }
+    if (!(y >= 1900 && y <= 2200) || !(mo >= 1 && mo <= 12) || !(d >= 1 && d <= 31)) return null;
+    var mh = /^(\d{1,2}):(\d{2})/.exec(h);
+    if (!mh) return null;
+    var hh = +mh[1], mi = +mh[2];
+    if (!(hh >= 0 && hh <= 23) || !(mi >= 0 && mi <= 59)) return null;
+    var pad = function(n) { return (n < 10 ? '0' : '') + n; };
+    var ms = Date.parse(y + '-' + pad(mo) + '-' + pad(d) + 'T' + pad(hh) + ':' + pad(mi) + ':00-05:00');
+    return isFinite(ms) ? ms : null;
+  } catch (e) { return null; }
+}
+
+// Corte de preventa de un evento, en orden fail-closed:
+// a) content.boletos.preventa_hasta, b) columna evento_inicio, c) fecha + hora Bogota.
+// Sin corte -> null (el registro no cuenta como preventa).
+function _prevCorteEventoMs(ev) {
+  try {
+    if (!ev || typeof ev !== 'object') return null;
+    var a = _prevCorteDesdeContenido(ev.config_landing);
+    if (a !== null) return a;
+    var b = Date.parse(ev.evento_inicio == null ? '' : String(ev.evento_inicio));
+    if (isFinite(b)) return b;
+    return _prevFechaHoraMs(ev.fecha, ev.hora);
+  } catch (e) { return null; }
+}
+
+// Decide si una inscripcion es compra en preventa: tipo 'pago' y created_at
+// (timestamptz real) anterior al corte. Sin corte valido -> false.
+function _prevEsCompraPreventa(ins, corteMs) {
+  try {
+    if (!ins || ins.tipo !== 'pago') return false;
+    if (typeof corteMs !== 'number' || !isFinite(corteMs)) return false;
+    var ms = Date.parse(ins.created_at == null ? '' : String(ins.created_at));
+    if (!isFinite(ms)) return false;
+    return ms < corteMs;
+  } catch (e) { return false; }
+}
+
+// Construye content.boletos desde el formulario: precio preventa, taquilla, link
+// (solo http/https) y el corte preventa. Devuelve null si no hay datos.
+// Unica fuente para TODAS las ramas de _buildConfigLanding que emiten boletos:
+// si se duplicara, una rama podria omitir preventa_hasta y borrarlo (BUG-016).
+function _prevBuildBoletos() {
+  try {
+    var g = function(id) {
+      var el = document.getElementById(id);
+      return (el && el.value != null) ? String(el.value).trim() : '';
+    };
+    var p = g('ld-boletos-preventa') || null;
+    var t = g('ld-boletos-taquilla') || null;
+    var l = g('ld-boletos-link');
+    var lOk = /^https?:\/\//i.test(l) ? l : null;
+    var ph = _prevNormalizarCorte(g('ld-boletos-prev-fecha'), g('ld-boletos-prev-hora'));
+    return (p || t || lOk || ph) ? { preventa: p, taquilla: t, link: lOk, preventa_hasta: ph } : null;
+  } catch (e) { return null; }
+}
+
 function _buildConfigLanding(slug) {
   const activa = document.getElementById('ev-landing-activa')?.checked;
   const sistDual = document.getElementById('ev-sist-dual')?.checked;
@@ -5836,11 +5968,16 @@ function _buildConfigLanding(slug) {
   // ADR-080 - la promocion tampoco puede perderse por los retornos tempranos:
   // se lee ANTES y se re-inyecta solo si existe.
   const _promoActual = _leerPromoForm();
+  // Preventa (Panel): boletos se lee ANTES de los retornos tempranos, igual que
+  // ticket_disenos y promo. Sin esto, desactivar la landing borraba en silencio
+  // content.boletos (precios + preventa_hasta) al re-guardar (clase BUG-016).
+  const _boletosActual = _prevBuildBoletos();
   if (!hayLanding && !hayForm) {
-    if (!_disenosPrevias.length && !_promoActual) return null;
+    if (!_disenosPrevias.length && !_promoActual && !_boletosActual) return null;
     const cfgSinLanding = { content: {} };
     cfgSinLanding.content.ticket_disenos = _disenosPrevias; // BUG-016
     if (_promoActual) cfgSinLanding.content.promo = _promoActual; // ADR-080
+    if (_boletosActual) cfgSinLanding.content.boletos = _boletosActual; // BUG-016 (rama a)
     return cfgSinLanding;
   }
 
@@ -5857,6 +5994,7 @@ function _buildConfigLanding(slug) {
     if (comun) cfg.content.comunidad_whatsapp = comun;
     cfg.content.ticket_disenos = _disenosPrevias; // BUG-016 (rama b)
     if (_promoActual) cfg.content.promo = _promoActual; // ADR-080 (rama b)
+    if (_boletosActual) cfg.content.boletos = _boletosActual; // BUG-016 (rama b)
     return cfg;
   }
 
@@ -5998,11 +6136,9 @@ function _buildConfigLanding(slug) {
         // El kernel lo consume en boleteria y cae al wa.me si falta o es invalido.
         // Se emite SIEMPRE la clave (null si no aplica) para que no se pierda en
         // el overwrite total de config_landing (clase BUG-016 / ADR-080).
-        var _bP = val('ld-boletos-preventa') || null;
-        var _bT = val('ld-boletos-taquilla') || null;
-        var _bL = (val('ld-boletos-link') || '').trim();
-        var _bLOk = /^https?:\/\//i.test(_bL) ? _bL : null;
-        return (_bP || _bT || _bLOk) ? { preventa: _bP, taquilla: _bT, link: _bLOk } : null;
+        // preventa_hasta (Panel): corte de preventa normalizado a ISO -05:00; se
+        // escribe SIEMPRE dentro del objeto para que el re-guardado no lo borre.
+        return _prevBuildBoletos();
       })(),
       // Banners editoriales f9b - contrato congelado content.banners[0..1]. SIEMPRE se
       // emiten 2 objetos (aunque queden vacios) para que la clave nunca se pierda al
@@ -7278,7 +7414,7 @@ function _limpiarWizardCompleto() {
    'ld-playlist-url','ld-guest-list-val','ld-guestlist-badge','ld-guestlist-titulo','ld-guestlist-descripcion',
    'ld-guestlist-imagen','ld-guestlist-alt','ld-guestlist-patrocina','ld-guestlist-cta-texto','ld-guestlist-cta-url',
    'ld-ubicacion-val','ld-whatsapp-tel','ld-form-redirect','ld-boletos-preventa',
-   'ld-boletos-taquilla','ld-boletos-link','ld-meta-fecha-l1','ld-meta-fecha-l2','ld-meta-hora-l1','ld-meta-hora-l2',
+   'ld-boletos-taquilla','ld-boletos-link','ld-boletos-prev-fecha','ld-boletos-prev-hora','ld-meta-fecha-l1','ld-meta-fecha-l2','ld-meta-hora-l1','ld-meta-hora-l2',
    'ld-meta-lugar-l1','ld-meta-lugar-l2','ld-gallery-fiesta-urls','ld-gallery-urls','ld-faq-fiesta-val','ld-faq-val',
    'ld-sponsors-fiesta-val','ld-sponsors-val','ld-dir-nombre','ld-dir-rol','ld-dir-foto','ld-dir-bio',
    'ld-historia-titulo','ld-historia-val','ld-historia-items-val','ld-objetivo-meta','ld-objetivo-actual',
@@ -7466,6 +7602,15 @@ function _poblarContenidoWizard(content, suf) {
     set('ld-boletos-taquilla', content.boletos.taquilla);
       set('ld-boletos-link', content.boletos.link || content.boletos.url || '');
   }
+  // Corte de preventa (Panel): se reabre el ISO guardado (ya en -05:00) en los dos
+  // inputs. Se asigna .value directo porque set() ignora null y dejaria valores
+  // viejos cuando el evento no trae corte.
+  var _phRaw = (content.boletos && typeof content.boletos === 'object') ? content.boletos.preventa_hasta : null;
+  var _phIso = (typeof _phRaw === 'string') ? _phRaw.trim() : '';
+  var _phFecha = document.getElementById('ld-boletos-prev-fecha');
+  var _phHora  = document.getElementById('ld-boletos-prev-hora');
+  if (_phFecha) _phFecha.value = _phIso ? _phIso.slice(0, 10) : '';
+  if (_phHora)  _phHora.value  = _phIso ? _phIso.slice(11, 16) : '';
   // Banners editoriales f9b - read-back tolerante: si el evento no trae content.banners
   // (undefined) los campos quedan vacios y las cajas sin marcar, sin romper.
   if (Array.isArray(content.banners)) {
@@ -7791,6 +7936,12 @@ async function guardarEventoWizard() {
     const { error } = await SB.from('eventos').update(payload).eq('id', id);
     if (error) { alrt('ev-alert','Error: '+error.message,'err'); return; }
 
+    // Preventa (corte por evento, ADR-097) - contrato content.boletos.preventa_hasta.
+    // _eventos es la fuente de renderPanel(); sin este parche en memoria el KPI
+    // "Preventa" y el donut seguian mostrando el corte anterior hasta recargar.
+    var _evCur = _eventos.find(function(e){ return e.id === id; });
+    if (_evCur) _evCur.config_landing = cfgLanding || null;
+
     // ADR-082/083 - puntos_generales y puntos_solo_seleccionados van en una llamada
     // tolerante separada: el update grande de arriba conserva SU contrato actual (si
     // la columna no existiera, este payload seguiria guardando todo lo demas).
@@ -7827,6 +7978,12 @@ async function guardarEventoWizard() {
     cancelarEdicion();
     loadEventos();
     loadEventosSelects();
+    // Panel visible: re-render para reflejar el corte de preventa recien guardado.
+    // Mismo criterio de visibilidad que ya usa el archivo (clase 'on' en #pg-panel).
+    try {
+      var _pgPanelEl = document.getElementById('pg-panel');
+      if (_pgPanelEl && _pgPanelEl.classList.contains('on')) renderPanel();
+    } catch(_pgErr) {}
   } catch(err) {
     console.error('[guardarEventoWizard]', err);
     alrt('ev-alert','Error inesperado: '+err.message,'err');
@@ -10696,6 +10853,12 @@ async function renderPanel() {
     // landing) vive en su propio sub-tab y NO debe inflar asistencia/no-show/donut.
     const list = listAll.filter(i => !_esComunidad(i));
 
+    // Preventa (corte por evento, ADR-097) - contrato content.boletos.preventa_hasta:
+    // corte de preventa por evento, una sola lectura. Sin query nueva:
+    // el KPI hereda exactamente los filtros ya aplicados en 'list'.
+    var _prevCortes = {};
+    _eventos.forEach(function(e){ _prevCortes[e.id] = _prevCorteEventoMs(e); });
+
     // Filter logs by event for admin_evento
     let logQuery = SB.from('logs').select('*').eq('org_id', ORG_ID).order('created_at',{ascending:false}).limit(100);
     if (isAdminEv) {
@@ -10712,6 +10875,8 @@ async function renderPanel() {
     const frecs      = list.filter(i=>i.tipo==='frecuente').length;
     const pctFrec    = total>0 ? Math.round(frecs/total*100) : 0;
     const evIds      = [...new Set(list.map(i=>i.evento_id))];
+    // Preventa: evento sin corte -> undefined -> el helper devuelve false (fail-closed).
+    const preventa   = list.filter(function(i){ return _prevEsCompraPreventa(i, _prevCortes[i.evento_id]); }).length;
     const horaCounts = Array(24).fill(0);
     list.filter(i=>i.used&&i.hora_ingreso).forEach(i=>{
       const h=parseInt(i.hora_ingreso.split(':')[0]); if(!isNaN(h)) horaCounts[h]++;
@@ -10724,6 +10889,7 @@ async function renderPanel() {
     document.getElementById('pn-noshow').textContent    = pctNoShow+'%';
     document.getElementById('pn-nevs').textContent      = evIds.length;
     document.getElementById('pn-frec').textContent      = pctFrec+'%';
+    var elPrev = document.getElementById('pn-preventa'); if (elPrev) elPrev.textContent = preventa;
     document.getElementById('pn-hora-pico').textContent = horaMaxVal>0 ? horaMaxIdx+'h' : '—';
 
     // ── Gráfica por evento ──
@@ -10759,9 +10925,18 @@ async function renderPanel() {
     }
 
     // ── Donut tipos ──
-    const tipoLabels = {frecuente:'Frecuente',invitado:'Invitado',artista:'Artista',produccion:'Producción',pago:'Por pago',interesado:'Comunidad WhatsApp'};
+    const tipoLabels = {frecuente:'Frecuente',invitado:'Invitado',artista:'Artista',produccion:'Producción',pago:'Por pago',pago_prev:'Por pago · preventa',pago_taq:'Por pago · taquilla',interesado:'Comunidad WhatsApp'};
     const tipoCounts = {};
-    list.forEach(i=>{ tipoCounts[i.tipo]=(tipoCounts[i.tipo]||0)+1; });
+    // Preventa (corte por evento, ADR-097) - contrato content.boletos.preventa_hasta:
+    // solo si el evento tiene corte numerico se desdobla 'pago'.
+    // Evento sin corte: se conserva la clave historica 'pago' (donut intacto).
+    list.forEach(i=>{
+      var _k = i.tipo;
+      if (i.tipo === 'pago' && typeof _prevCortes[i.evento_id] === 'number') {
+        _k = _prevEsCompraPreventa(i, _prevCortes[i.evento_id]) ? 'pago_prev' : 'pago_taq';
+      }
+      tipoCounts[_k] = (tipoCounts[_k]||0)+1;
+    });
     const tipoKeys = Object.keys(tipoCounts).sort((a,b)=>tipoCounts[b]-tipoCounts[a]);
     if (_pnChartTipo) _pnChartTipo.destroy();
     const canvTipo = document.getElementById('pn-chart-tipo');
@@ -11207,7 +11382,7 @@ async function renderPanel() {
   }
 }
 
-const tipoColors={frecuente:'#C8A96E',invitado:'#1D9E75',artista:'#534AB7',produccion:'#9B2DDB',pago:'#2D6A4F',interesado:'#25D366'};
+const tipoColors={frecuente:'#C8A96E',invitado:'#1D9E75',artista:'#534AB7',produccion:'#9B2DDB',pago:'#2D6A4F',pago_prev:'#B8860B',pago_taq:'#2D6A4F',interesado:'#25D366'};
 
 // ═════════════════════════════════════════════════════════════════════
 // LANDING — telemetria del landing page (ADR-032/050)
