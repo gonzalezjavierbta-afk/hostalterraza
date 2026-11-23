@@ -9,6 +9,8 @@
     <script src="js/i18n.js"></script>
     <!-- Corte de promo: unico punto de verdad en cliente (fail-closed). -->
     <script src="js/promo-cutoff.js"></script>
+    <!-- Atribucion de invitador: lookup con limit(1) y ref persistido en sesion. -->
+    <script src="js/invitador-ref.js"></script>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/geist@1.3.0/dist/fonts/geist.min.css" media="print" onload="this.media='all'">
     <noscript><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/geist@1.3.0/dist/fonts/geist.min.css"></noscript>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
@@ -678,19 +680,25 @@
                 const _exEmailWrapReg = document.getElementById('ex-email-wrap');
                 if (_exEmailWrapReg) _exEmailWrapReg.style.display = (window.__ctxCapturaPura === false) ? 'block' : 'none';
 
-                // Atribucion de invitador (?ref=<codigo>), fail-open: si falla, el registro
-                // continua sin atribucion (mismo patron que evento-app.html:985-989).
-                if (refParam) {
-                    try {
-                        const { data: inv } = await getClient().from('invitadores').select('nombre,codigo').eq('codigo', refParam).maybeSingle();
-                        if (inv) { window.__ctxRefCodigo = inv.codigo || null; window.__ctxRefNombre = inv.nombre || null; }
-                    } catch (e) { /* fail-open: sin atribucion, el registro sigue */ }
+                // Atribucion de invitador (?ref=<codigo>), fail-open total: si el
+                // lookup falla, el registro continua y el CODIGO CRUDO se conserva
+                // como atribucion (solo se pierde el nombre). El ref se persiste en
+                // sesion para sobrevivir navegacion/recarga (helper js/invitador-ref.js).
+                const refSesionReg = (!refParam && window.HT && HT.refSesionLeer) ? HT.refSesionLeer(slug) : '';
+                const refEfectivo = refParam || refSesionReg || '';
+                if (refEfectivo) {
+                    if (window.HT && HT.refSesionGuardar) HT.refSesionGuardar(slug, refEfectivo);
+                    const refRes = (window.HT && HT.resolverInvitadorRef)
+                        ? await HT.resolverInvitadorRef(getClient(), refEfectivo)
+                        : null;
+                    window.__ctxRefCodigo = (refRes && refRes.codigo) ? refRes.codigo : refEfectivo;
+                    window.__ctxRefNombre = (refRes && refRes.nombre) ? refRes.nombre : null;
                 }
 
                 // ADR-072: pageview del formulario con la atribucion del invitador
-                // (page_events.ref_codigo). Se emite con el codigo crudo de la URL,
-                // independiente del lookup anterior: fail-open total.
-                trackPageviewRegistro(ev, refParam);
+                // (page_events.ref_codigo). Se emite con el codigo crudo, incluido el
+                // restaurado de sesion: fail-open total.
+                trackPageviewRegistro(ev, refEfectivo);
 
                 // Cabezote responsive + WebP tan pronto se conoce la imagen del evento.
                 // ADR-034: cabezote_formulario_url tiene precedencia (imagen propia del formulario).
@@ -841,6 +849,9 @@
                 };
                 const { error } = await getClient().from('inscritos').insert(payload);
                 if (error) throw error;
+                // Registro guardado: se borra el ref de sesion para que un segundo
+                // registro en este dispositivo no herede la atribucion del primero.
+                try { if (window.HT && HT.refSesionBorrar) HT.refSesionBorrar(slug); } catch (e) { }
                 // Sin PII en el log del cliente (cedula y whatsapp son dato
                 // personal y quedaban en la consola de quien se registra).
                 log("INFO: Registro guardado (rol=" + rol + ", cuenta_aforo=true, id=" + ev.id + ").", "INFO");
@@ -1030,6 +1041,7 @@
                 const { error } = await getClient().from('inscritos').insert(payload);
                 btn.disabled = false; btn.textContent = T('serie.inscribir_btn');
                 if (error) throw error;
+                try { if (window.HT && HT.refSesionBorrar) HT.refSesionBorrar(slug); } catch (e) { }
                 document.getElementById('modo-existe').style.display = 'none';
                 const tabsIns = document.getElementById('reg-tabs');
                 if (tabsIns) tabsIns.style.display = 'none';

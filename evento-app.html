@@ -11,6 +11,8 @@
     <!-- v311 · Promo del evento (config_landing.content.promo) con corte por fecha.
          Helper puro sin DOM: HT.getPromo(cfgLanding) -> {sponsor,texto,fin}|null. -->
     <script src="js/promo-cutoff.js"></script>
+    <!-- Atribucion de invitador: lookup con limit(1) y ref persistido en sesion. -->
+    <script src="js/invitador-ref.js"></script>
     <!-- Tailwind Play CDN (v1.6.0) - utilidades para el card de Guest List (f9b).
          preflight OFF: se usan las utilidades pero NO el reset global, para no
          alterar el runtime de la pagina existente (ADR-001 + Escudo GOLD). -->
@@ -1197,12 +1199,18 @@ onclick="switchForm('ya')">RECUPERAR</button></div>
 
                 // Resolucion del invitador (?ref=<codigo>). Fuera de la rama de
                 // vista previa: en __HT_PREVIEW hay CERO red (ADR-008). Fail-open:
-                // si la consulta falla, la landing continua sin atribucion.
-                if (refParam && !__preview) {
-                    try {
-                        const { data: inv } = await sbClient.from('invitadores').select('nombre,codigo').eq('codigo', refParam).maybeSingle();
-                        if (inv) { refCodigo = inv.codigo || ''; refNombre = inv.nombre || ''; }
-                    } catch (e) { /* fail-open: sin atribucion, la landing sigue */ }
+                // si el lookup falla se conserva el codigo crudo (la atribucion nunca
+                // se pierde, solo el nombre) y la landing continua. El ref se persiste
+                // en sesion para sobrevivir navegacion/recarga (js/invitador-ref.js).
+                const __refSesion = (!refParam && !__preview && window.HT && HT.refSesionLeer) ? HT.refSesionLeer(slug) : '';
+                const refEfectivo = refParam || __refSesion || '';
+                if (refEfectivo && !__preview) {
+                    if (window.HT && HT.refSesionGuardar) HT.refSesionGuardar(slug, refEfectivo);
+                    const __refRes = (window.HT && HT.resolverInvitadorRef)
+                        ? await HT.resolverInvitadorRef(sbClient, refEfectivo)
+                        : null;
+                    refCodigo = (__refRes && __refRes.codigo) ? __refRes.codigo : refEfectivo;
+                    refNombre = (__refRes && __refRes.nombre) ? __refRes.nombre : '';
                 }
 
                 // ADR-033 - Un evento en modo "solo formulario" no tiene landing publica:
@@ -1211,7 +1219,7 @@ onclick="switchForm('ya')">RECUPERAR</button></div>
                 // en ese modo, el render sigue igual. Misma derivacion que
                 // index.html:esSoloFormulario (para eventos legacy sin modo_publico).
                 if (!__preview && __esSoloFormulario(ev)) {
-                    const __refQ  = refParam ? '&ref=' + encodeURIComponent(refParam) : '';
+                    const __refQ  = refEfectivo ? '&ref=' + encodeURIComponent(refEfectivo) : '';
                     const __tipoQ = __q.get('tipo') ? '&tipo=' + encodeURIComponent(__q.get('tipo')) : '';
                     const __cpQ   = '&captura_pura=' + (ev.captura_pura === true ? '1' : '0');
                     window.location.replace('/registroaforo.html?slug=' + encodeURIComponent(slug) + __refQ + __tipoQ + __cpQ);
@@ -3028,6 +3036,7 @@ if (document.getElementById('db-poster-img')) {
                                 const { data: insRow, error } = await sbClient.from('inscritos').insert(payload).select('id').single();
                                 if (error) { console.error('Inscrito landing -> error insert:', error); throw error; }
                                 __ANALYTICS.emit('form_submit', 'comunidad_ok', 'landing', 1);
+                                try { if (window.HT && HT.refSesionBorrar) HT.refSesionBorrar(slug); } catch (e) { }
                             }
                             // Redirigir al destino dinamico solo si el asistente
                             // eligio unirse (v304: opcion de solo guardar en BD).

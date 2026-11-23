@@ -1385,6 +1385,24 @@ task:
 
 **13. Pendientes operativos:** **commit + push** de `admin.html` y **despliegue** en `taquilladirecta.com`; smoke visual en el Panel con un evento que tenga compras `pago` a ambos lados del corte (tarjeta "Preventa" + leyenda del donut).
 
+---
+
+## TSK-144 — ATRIBUCION DE INVITADOR PERDIDA EN EL REGISTRO PUBLICO (ANCESTRAL) (2026-11-23)
+
+**1. Sintoma:** dos asistentes del evento ANCESTRAL (Maria Clara y Maria Jose, registro del mismo dia ~7:30) entraron por el link de un invitador y quedaron en `inscritos` con `ref_codigo` y `ref_nombre` NULL; la columna "Inscriptor" del admin (`admin.html:11854-11857`, `ref_nombre || ref_codigo`) salio vacia.
+
+**2. Causa raiz:** los tres consumidores resolvian el invitador con `.eq('codigo', ref).maybeSingle()`. Desde ADR-062 `invitadores.codigo` no es unico (fila base `link_generado:''` en `admin.html:9228-9235` + una fila por link con el mismo codigo, `:9446-9470`). Con 2+ filas `maybeSingle()` responde error 406 y `data:null`; el codigo solo desestructuraba `{data}`, ignoraba `error` y el `catch` estaba vacio: ambos campos quedaban null, en silencio. Precedente interno: `registroaforo.html:803-808` ya documentaba el mismo defecto para `inscritos`.
+
+**3. Fix (working tree):** helper nuevo `js/invitador-ref.js` con `HT.resolverInvitadorRef` (`.limit(1)`, reintento unico en mayusculas, **conserva el codigo crudo si el lookup falla**, nunca lanza) y persistencia en `sessionStorage` por slug (`ht_ref_<slug>`), con `HT.refSesionBorrar` tras un registro exitoso para no heredar atribucion en un segundo registro del mismo dispositivo. Aplicado en `registroaforo.html` (`:13`, `:687-701`, `:850-853`, `:1040-1042`), `evento-app.html` (`:15`, `:1201-1214`, redirect `:1221`, `:3038-3039`) y `serie.html` (`:14`, `:487-505`; se elimino el `else { refCodigo=''; }`).
+
+**4. Verificacion:** `node --check` del helper OK; bloques inline 5/5 (registroaforo 1, evento-app 3, serie 1); balance de `div` delta 0 en los 3 HTML; smoke nuevo `scripts/smoke_invitador_ref.js` 9/9; regresion `scripts/smoke_preventa_corte.js` 18/18; cero `maybeSingle()` sobre `invitadores` en los 3 archivos.
+
+**5. Reparacion de datos:** plantilla `migrations/oneoff_ancestral_ref_backfill.sql` (ESCRITA, NO EJECUTADA): dos runs con gate `{{CONFIRMA_FASE_2}}=SI`; aborta si el codigo del invitador resuelve nombres distintos o si el filtro matchea 0 o mas de 2 filas. **Requiere confirmar el codigo real del invitador y el gate §2 antes de ejecutar.**
+
+**6. Pendiente:** confirmar el codigo del invitador de las dos asistentes; commit + push y despliegue; prueba en produccion con un link `?ref=` de un invitador que tenga 2+ links (debe grabar `ref_codigo` aunque `ref_nombre` quede null por RLS).
+
+**7. Correccion documental:** TSK-143 §12 quedo anclado a "sin ADR / comentarios en ADR-082"; el contrato `content.boletos.preventa_hasta` ya tiene **ADR-097** y los comentarios de `admin.html` se corrigieron en el commit `21451d5`. Lo mismo aplica al hito -68 de `NEXT.md`.
+
 
 
 

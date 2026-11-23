@@ -10,6 +10,8 @@
 <script src="js/i18n.js"></script>
 <!-- Corte de promo: unico punto de verdad en cliente (fail-closed). -->
 <script src="js/promo-cutoff.js"></script>
+<!-- Atribucion de invitador: lookup con limit(1) y ref persistido en sesion. -->
+<script src="js/invitador-ref.js"></script>
 
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -484,18 +486,23 @@ async function init() {
   } else {
     document.title = serie.nombre + ' · Taquilla Directa';
   }
+  // Atribucion de invitador: se restaura de sesion si la URL no trae ?ref=.
+  // Fail-open total: si el lookup falla o no hay filas se conserva el codigo
+  // crudo (la atribucion nunca se pierde) y el banner simplemente no se muestra.
+  const refSesion = (!refCodigo && window.HT && HT.refSesionLeer) ? HT.refSesionLeer(slug || id || '') : '';
+  if (refSesion) refCodigo = refSesion;
   if (refCodigo) {
-    const { data: inv } = await SB.from('invitadores')
-      .select('nombre,codigo').eq('codigo', refCodigo).maybeSingle();
-    if (inv) {
-      refNombre = inv.nombre; refCodigo = inv.codigo;
-      const bannerText = document.getElementById('inv-banner-text');
-      if (banner && bannerText && refNombre) {
-        bannerText.innerHTML = T('serie.invitado_por').replace('{nombre}', '<strong style="color:#c8a96e">' + refNombre + '</strong>');
-        banner.style.display = 'flex';
-      }
+    if (window.HT && HT.refSesionGuardar) HT.refSesionGuardar(slug || id || '', refCodigo);
+    const refRes = (window.HT && HT.resolverInvitadorRef)
+      ? await HT.resolverInvitadorRef(SB, refCodigo)
+      : null;
+    refCodigo = (refRes && refRes.codigo) ? refRes.codigo : refCodigo;
+    refNombre = (refRes && refRes.nombre) ? refRes.nombre : '';
+    const bannerText = document.getElementById('inv-banner-text');
+    if (banner && bannerText && refNombre) {
+      bannerText.innerHTML = T('serie.invitado_por').replace('{nombre}', '<strong style="color:#c8a96e">' + refNombre + '</strong>');
+      banner.style.display = 'flex';
     }
-    else { refCodigo = ''; }
   }
 
   // Cargar sesiones de la serie
