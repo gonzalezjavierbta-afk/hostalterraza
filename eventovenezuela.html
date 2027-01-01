@@ -214,7 +214,7 @@
              visual real definido por grid-area en p5.css -->
         <section id="mod-lineup">
             <div class="lineup-grid" style="display:grid; grid-template-columns: 1fr 1fr; gap:3rem; max-width:1100px; margin:0 auto; align-items:start;">
-                <div style="display:flex; justify-content:center; border-right:1px solid rgba(255,255,255,0.1); padding-right:5rem;"><img id="db-poster-img" src="" style="width:320px; border-radius:12px; border:4px solid var(--gold);" alt="Poster"></div>
+                <div style="display:flex; justify-content:center; border-right:1px solid rgba(255,255,255,0.1); padding-right:5rem;"><img id="db-poster-img" src="" onerror="if(this.getAttribute('src')){this.onerror=null;this.src='assets/logo-isotipo.png';}" style="width:320px; border-radius:12px; border:4px solid var(--gold);" alt="Poster"></div>
                 <div id="db-lineup" style="display:flex; flex-direction:column; gap:2.5rem; padding-left:5rem;"></div>
             </div>
         </section>
@@ -541,7 +541,7 @@
         <div id="actualizacion-modal" class="actualizacion-modal" onclick="if(event.target===this) cerrarActualizacionModal();">
             <div class="actualizacion-modal-card">
                 <button type="button" class="actualizacion-modal-cerrar" onclick="cerrarActualizacionModal();" aria-label="Cerrar">×</button>
-                <img id="actualizacion-modal-img" class="actualizacion-modal-img" src="" alt="" style="display:none;">
+                <img id="actualizacion-modal-img" class="actualizacion-modal-img" src="" onerror="if(this.getAttribute('src')){this.onerror=null;this.src='assets/logo-isotipo.png';}" alt="" style="display:none;">
                 <span id="actualizacion-modal-fecha" class="actualizacion-modal-fecha"></span>
                 <h3 id="actualizacion-modal-detalle" class="actualizacion-modal-detalle"></h3>
                 <p id="actualizacion-modal-ampliado" class="actualizacion-modal-ampliado"></p>
@@ -1195,7 +1195,7 @@
         lightboxEl.className = 'gallery-lightbox';
         lightboxEl.innerHTML = `
             <button type="button" class="gallery-lightbox-cerrar" onclick="cerrarGaleriaLightbox('x')" aria-label="Cerrar">&times;</button>
-            <img class="gallery-lightbox-img" id="gallery-lightbox-img" src="" alt="">`;
+            <img class="gallery-lightbox-img" id="gallery-lightbox-img" src="" onerror="if(this.getAttribute('src')){this.onerror=null;this.src='assets/logo-isotipo.png';}" alt="">`;
         lightboxEl.addEventListener('click', (e) => { if (e.target === lightboxEl) cerrarGaleriaLightbox('backdrop'); });
         document.body.appendChild(lightboxEl);
     }
@@ -1606,7 +1606,7 @@
     if (sponsorsContainer) {
         sponsorsContainer.innerHTML = sponsorsList.map(url => `
             <div class="sponsor-item" style="padding: 1.5rem;">
-                <img src="${url}" class="sponsor-img" style="height:40px; width:auto; opacity:0.85;">
+                <img src="${url}" onerror="this.onerror=null;this.src='assets/logo-isotipo.png';" class="sponsor-img" style="height:40px; width:auto; opacity:0.85;">
             </div>`).join('');
     }
     // === FIN SEGMENTO PATROCINADORES ===

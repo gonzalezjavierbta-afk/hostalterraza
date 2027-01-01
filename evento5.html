@@ -104,7 +104,7 @@
             </section>
 
             <!-- INTEGRIDAD CERO BORRADO (HIDDEN CONTRACT) -->
-            <img id="db-poster-img" src="" style="display:none;">
+            <img id="db-poster-img" src="" onerror="if(this.getAttribute('src')){this.onerror=null;this.src='assets/logo-isotipo.png';}" style="display:none;">
             <div id="db-faq-list" style="display:none;"></div>
             <div id="db-mapa-container" style="display:none;"></div>
             <div id="db-sponsors-list" style="display:none;"></div>
@@ -141,7 +141,7 @@
 
                 // 2. Mapeo Multimedia (REPARADO: FOTOS ACTIVADAS)
                 if (content.gallery) {
-                    document.getElementById('db-gallery-grid').innerHTML = content.gallery.map(u => `<img src="${u}" alt="Gallery">`).join('');
+                    document.getElementById('db-gallery-grid').innerHTML = content.gallery.map(u => `<img src="${u}" onerror="this.onerror=null;this.src='assets/logo-isotipo.png';" alt="Gallery">`).join('');
                     logStatus("INFO: Módulo GALLERY sincronizado (Fotos activas).", "INFO");
                 }
                 

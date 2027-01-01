@@ -1174,7 +1174,7 @@ tr:hover td{background:var(--surface)}
 
         <!-- Preview compartido -->
         <div id="ev-img-preview" style="margin-top:.5rem;display:none;position:relative">
-          <img id="ev-img-thumb" style="width:100%;max-height:160px;object-fit:cover;border-radius:8px;border:1px solid var(--border)" src="">
+          <img id="ev-img-thumb" style="width:100%;max-height:160px;object-fit:cover;border-radius:8px;border:1px solid var(--border)" src="" onerror="if(this.getAttribute('src')){this.onerror=null;this.src='assets/logo-isotipo.png';}">
           <div style="position:absolute;bottom:6px;left:6px;background:rgba(0,0,0,.7);color:#fff;font-size:10px;padding:2px 6px;border-radius:4px" id="ev-img-source-label">Archivo</div>
           <button onclick="clearImagen()" style="position:absolute;top:6px;right:6px;background:rgba(0,0,0,.6);color:#fff;border:none;border-radius:50%;width:24px;height:24px;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center">×</button>
         </div>
@@ -1191,7 +1191,7 @@ tr:hover td{background:var(--surface)}
             oninput="handlePosterUrl(this.value)"
             style="font-family:monospace;font-size:12px">
           <div id="ev-poster-preview" style="margin-top:.4rem;display:none">
-            <img id="ev-poster-thumb" style="max-height:120px;border-radius:6px;border:1px solid var(--border);object-fit:contain" src="">
+            <img id="ev-poster-thumb" style="max-height:120px;border-radius:6px;border:1px solid var(--border);object-fit:contain" src="" onerror="if(this.getAttribute('src')){this.onerror=null;this.src='assets/logo-isotipo.png';}">
             <button onclick="clearPoster()" style="margin-left:8px;background:none;border:1px solid var(--border);border-radius:var(--rsm);padding:2px 8px;font-size:11px;cursor:pointer;color:var(--ink3)">✕ Quitar</button>
           </div>
           <div id="ev-poster-drop" style="display:flex;align-items:center;gap:8px;margin-top:.4rem;flex-wrap:wrap;border-radius:var(--rsm)">
@@ -1230,7 +1230,7 @@ tr:hover td{background:var(--surface)}
             oninput="handleCabezoteFormUrl(this.value)"
             style="width:100%;padding:9px 12px;border:1px solid var(--border);border-radius:var(--rsm);font-size:12px;font-family:monospace;background:var(--surface);color:var(--ink1)">
           <div id="ev-cabezote-form-preview" style="margin-top:.5rem;display:none">
-            <img id="ev-cabezote-form-thumb" style="max-width:100%;max-height:120px;border-radius:6px;border:1px solid var(--border);object-fit:contain" src="">
+            <img id="ev-cabezote-form-thumb" style="max-width:100%;max-height:120px;border-radius:6px;border:1px solid var(--border);object-fit:contain" src="" onerror="if(this.getAttribute('src')){this.onerror=null;this.src='assets/logo-isotipo.png';}">
             <button onclick="clearCabezoteForm()" style="margin-left:8px;background:none;border:1px solid var(--border);border-radius:var(--rsm);padding:2px 8px;font-size:11px;cursor:pointer;color:var(--ink3)">✕ Quitar</button>
           </div>
         </div>
@@ -2725,7 +2725,7 @@ tr:hover td{background:var(--surface)}
     <div class="fg" style="margin-top:.75rem">
       <label>Imagen del evento</label>
       <div id="edit-ev-img-preview" style="margin-bottom:.5rem;display:none;position:relative">
-        <img id="edit-ev-img-thumb" style="width:100%;max-height:160px;object-fit:cover;border-radius:8px;border:1px solid var(--border)" src="">
+        <img id="edit-ev-img-thumb" style="width:100%;max-height:160px;object-fit:cover;border-radius:8px;border:1px solid var(--border)" src="" onerror="if(this.getAttribute('src')){this.onerror=null;this.src='assets/logo-isotipo.png';}">
         <button onclick="clearEditImagen()" style="position:absolute;top:6px;right:6px;background:rgba(0,0,0,.6);color:#fff;border:none;border-radius:50%;width:26px;height:26px;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;line-height:1">×</button>
         <div style="position:absolute;bottom:6px;left:6px;background:rgba(0,0,0,.5);color:#fff;font-size:11px;padding:2px 8px;border-radius:4px">Imagen actual</div>
       </div>
@@ -5381,7 +5381,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <div style="display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap">
           <button type="button" class="dj-foto-btn" style="padding:5px 10px;border:1px solid var(--border);border-radius:var(--rsm);background:var(--bg);color:var(--ink1);font-size:11px;cursor:pointer;white-space:nowrap">Subir imagen</button>
           <input type="file" class="dj-foto-file" id="dj-foto-file-${rowId}" accept="image/*" style="display:none">
-          <img class="dj-foto-thumb" id="dj-foto-thumb-${rowId}" alt="Vista previa" style="display:none;width:34px;height:34px;border-radius:50%;object-fit:cover;border:1px solid var(--border);background:var(--bg)">
+          <img class="dj-foto-thumb" id="dj-foto-thumb-${rowId}" onerror="if(this.getAttribute('src')){this.onerror=null;this.src='assets/logo-isotipo.png';}" alt="Vista previa" style="display:none;width:34px;height:34px;border-radius:50%;object-fit:cover;border:1px solid var(--border);background:var(--bg)">
           <span class="dj-foto-status" id="dj-foto-status-${rowId}" style="font-size:10px;color:var(--ink3);min-height:13px"></span>
         </div>
       </div>
@@ -5547,7 +5547,7 @@ document.addEventListener('DOMContentLoaded', () => {
         </label>
       </div>
       <div class="sponsor-upload-status" style="font-size:10px;color:var(--ink3);min-height:14px;display:none"></div>
-      ${url ? `<div style="display:flex;align-items:center;gap:8px;margin-top:2px"><img src="${url}" style="height:26px;width:auto;background:#fff;border-radius:3px;padding:2px" alt="preview"><span style="font-size:10px;color:var(--ink3)">Vista previa (se mostrará en blanco)</span></div>` : ''}
+      ${url ? `<div style="display:flex;align-items:center;gap:8px;margin-top:2px"><img src="${url}" onerror="this.onerror=null;this.src='assets/logo-isotipo.png';" style="height:26px;width:auto;background:#fff;border-radius:3px;padding:2px" alt="preview"><span style="font-size:10px;color:var(--ink3)">Vista previa (se mostrará en blanco)</span></div>` : ''}
     `;
 
       const urlInput = entry.querySelector('.sponsor-url');
@@ -5579,7 +5579,7 @@ document.addEventListener('DOMContentLoaded', () => {
           const p = document.createElement('div');
           p.className = 'sponsor-preview';
           p.style.cssText = 'display:flex;align-items:center;gap:8px;margin-top:2px';
-          p.innerHTML = `<img src="${urlInput.value.trim().replace(/"/g,'&quot;')}" style="height:26px;width:auto;background:#fff;border-radius:3px;padding:2px" alt="preview"><span style="font-size:10px;color:var(--ink3)">Vista previa (se mostrará en blanco)</span>`;
+          p.innerHTML = `<img src="${urlInput.value.trim().replace(/"/g,'&quot;')}" onerror="this.onerror=null;this.src='assets/logo-isotipo.png';" style="height:26px;width:auto;background:#fff;border-radius:3px;padding:2px" alt="preview"><span style="font-size:10px;color:var(--ink3)">Vista previa (se mostrará en blanco)</span>`;
           urlInput.parentElement.parentElement.after(p);
         }
       });
@@ -5623,7 +5623,7 @@ document.addEventListener('DOMContentLoaded', () => {
           const p = document.createElement('div');
           p.className = 'sponsor-preview';
           p.style.cssText = 'display:flex;align-items:center;gap:8px;margin-top:2px';
-          p.innerHTML = `<img src="${urlData.publicUrl}" style="height:26px;width:auto;background:#fff;border-radius:3px;padding:2px" alt="preview"><span style="font-size:10px;color:var(--ink3)">Vista previa (se mostrará en blanco)</span>`;
+          p.innerHTML = `<img src="${urlData.publicUrl}" onerror="this.onerror=null;this.src='assets/logo-isotipo.png';" style="height:26px;width:auto;background:#fff;border-radius:3px;padding:2px" alt="preview"><span style="font-size:10px;color:var(--ink3)">Vista previa (se mostrará en blanco)</span>`;
           urlInput.parentElement.parentElement.after(p);
         } catch(err) {
           previewWrap.textContent = '⚠ Error subiendo logo: ' + (err.message || 'Revisa el bucket "eventos-imagenes".');
@@ -14496,7 +14496,7 @@ function addTicketDisenoRow(data) {
       '<input class="ticket-diseno-url" type="url" placeholder="https://... o /imagenes/diseno.jpg" style="width:100%;font-family:monospace;font-size:11px">' +
     '</div>' +
     '<div class="ticket-diseno-preview" style="display:none">' +
-      '<img class="ticket-diseno-img" alt="Vista previa del diseno" style="max-height:70px;max-width:100%;object-fit:contain;background:#fff;border:1px solid var(--border);border-radius:4px;padding:2px">' +
+      '<img class="ticket-diseno-img" onerror="if(this.getAttribute(\'src\')){this.onerror=null;this.src=\'assets/logo-isotipo.png\';}" alt="Vista previa del diseno" style="max-height:70px;max-width:100%;object-fit:contain;background:#fff;border:1px solid var(--border);border-radius:4px;padding:2px">' +
     '</div>' +
     '<label style="display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--ink2);cursor:pointer;margin:0">' +
       '<input type="checkbox" class="ticket-diseno-activo" checked style="width:13px;height:13px;accent-color:var(--gold)"> Diseno activo' +

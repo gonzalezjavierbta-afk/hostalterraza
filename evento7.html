@@ -144,7 +144,7 @@
             
             <!-- CERO BORRADO: IDs ocultos v121 -->
             <div id="modulo-countdown" style="display:none;"><span id="cd-days"></span><span id="cd-hours"></span><span id="cd-mins"></span><span id="cd-secs"></span></div>
-            <img id="db-poster-img" style="display:none;">
+            <img id="db-poster-img" onerror="if(this.getAttribute('src')){this.onerror=null;this.src='assets/logo-isotipo.png';}" style="display:none;">
             <div id="db-lineup" style="display:none;"></div>
         </main>
     </div>
@@ -195,7 +195,7 @@
                 if (content.equipo) {
                     document.getElementById('db-team-grid').innerHTML = content.equipo.split('\n').map(l => {
                         const [nom, rol, url] = l.split('|');
-                        return `<div class="team-item"><img src="${url}" class="team-img"><div><strong>${nom}</strong><br><small>${rol}</small></div></div>`;
+                        return `<div class="team-item"><img src="${url}" onerror="this.onerror=null;this.src='assets/logo-isotipo.png';" class="team-img"><div><strong>${nom}</strong><br><small>${rol}</small></div></div>`;
                     }).join('');
                 }
 

@@ -206,7 +206,7 @@
                 <source id="cabezote-mobile-webp" type="image/webp" media="(max-width: 767px)">
                 <source id="cabezote-desktop-jpg" type="image/jpeg" media="(min-width: 768px)">
                 <source id="cabezote-mobile-jpg" type="image/jpeg" media="(max-width: 767px)">
-                <img id="cabezote-img" alt="Cabezote del evento" fetchpriority="high" decoding="async">
+                <img id="cabezote-img" onerror="if(this.getAttribute('src')){this.onerror=null;this.src='assets/logo-isotipo.png';}" alt="Cabezote del evento" fetchpriority="high" decoding="async">
             </picture>
         </header>
 
@@ -1747,7 +1747,7 @@
             if (isIOS) {
                 const w = window.open();
                 if (!w) { log("ERROR: Bloqueo de ventana emergente al guardar el ticket.", "ERROR"); return; }
-                w.document.write('<html><body style="margin:0;background:#000;display:flex;align-items:center;justify-content:center;min-height:100vh"><img src="' + dataUrl + '" style="max-width:100%;border-radius:12px"><p style="position:fixed;bottom:20px;left:0;right:0;text-align:center;color:#fff;font-size:14px;font-family:sans-serif">' + T('serie.presionar_guardar') + '</p></body></html>');
+                w.document.write('<html><body style="margin:0;background:#000;display:flex;align-items:center;justify-content:center;min-height:100vh"><img src="' + dataUrl + '" onerror="this.onerror=null;this.src=\'assets/logo-isotipo.png\';" style="max-width:100%;border-radius:12px"><p style="position:fixed;bottom:20px;left:0;right:0;text-align:center;color:#fff;font-size:14px;font-family:sans-serif">' + T('serie.presionar_guardar') + '</p></body></html>');
                 w.document.close();
             } else {
                 const a = document.createElement('a');

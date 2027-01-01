@@ -182,7 +182,7 @@
              visual real definido por grid-area en p5.css -->
         <section id="mod-cartel">
             <div class="cartel-inner" style="max-width:1100px; margin:0 auto; text-align:center;">
-                <div style="display:flex; justify-content:center;"><img id="db-poster-img" src="" style="border-radius:12px;" alt="Poster"></div>
+                <div style="display:flex; justify-content:center;"><img id="db-poster-img" src="" onerror="if(this.getAttribute('src')){this.onerror=null;this.src='assets/logo-isotipo.png';}" style="border-radius:12px;" alt="Poster"></div>
             </div>
         </section>
 
@@ -648,7 +648,7 @@ onclick="switchForm('ya')">RECUPERAR</button></div>
                 lb.setAttribute('role', 'dialog');
                 lb.setAttribute('aria-modal', 'true');
                 lb.setAttribute('aria-label', 'Vista ampliada');
-                lb.innerHTML = `<figure><button class="glb-nav glb-prev" aria-label="Anterior">&lsaquo;</button><img src="" alt=""><button class="glb-nav glb-next" aria-label="Siguiente">&rsaquo;</button><button class="glb-close" aria-label="Cerrar">&times;</button><div class="glb-hint">PRESIONA ESC PARA CERRAR</div></figure>`;
+                lb.innerHTML = `<figure><button class="glb-nav glb-prev" aria-label="Anterior">&lsaquo;</button><img src="" onerror="if(this.getAttribute('src')){this.onerror=null;this.src='assets/logo-isotipo.png';}" alt=""><button class="glb-nav glb-next" aria-label="Siguiente">&rsaquo;</button><button class="glb-close" aria-label="Cerrar">&times;</button><div class="glb-hint">PRESIONA ESC PARA CERRAR</div></figure>`;
                 document.body.appendChild(lb);
             }
             const lbImg = lb.querySelector('img');
@@ -2135,7 +2135,7 @@ onclick="switchForm('ya')">RECUPERAR</button></div>
     if (sponsorsContainer) {
         sponsorsContainer.innerHTML = sponsorsList.map(sp => `
             <div class="sponsor-item" style="padding: 1rem 1.5rem;">
-                <img src="${sp.logo_url}" alt="${(sp.nombre || 'Patrocinador').replace(/"/g,'&quot;')}" class="sponsor-img">
+                <img src="${sp.logo_url}" onerror="this.onerror=null;this.src='assets/logo-isotipo.png';" alt="${(sp.nombre || 'Patrocinador').replace(/"/g,'&quot;')}" class="sponsor-img">
             </div>`).join('');
 
         // Certificación Cuantitativa Obligatoria (GOLD v1.2) [cite: 760, 763]
@@ -2518,7 +2518,7 @@ if (document.getElementById('db-poster-img')) {
         let galleryList = Array.isArray(content.gallery) ? content.gallery.filter(Boolean) : [];
         galleryEl.innerHTML = galleryList.slice(0, 8).map((url, i) =>
             `<figure class="gallery-item" style="margin:0; position:relative; border-radius:14px; overflow:hidden;">
-                <img src="${url}" alt="${T('landing.galeria')} ${i + 1}" loading="lazy" class="lightbox-trigger" style="width:100%; aspect-ratio:1/1; object-fit:cover; display:block; cursor:zoom-in;">
+                <img src="${url}" onerror="this.onerror=null;this.src='assets/logo-isotipo.png';" alt="${T('landing.galeria')} ${i + 1}" loading="lazy" class="lightbox-trigger" style="width:100%; aspect-ratio:1/1; object-fit:cover; display:block; cursor:zoom-in;">
             </figure>`).join('');
     }
     // === FIN SEGMENTO GALERÍA ===
