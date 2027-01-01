@@ -12,14 +12,14 @@ estructura: indice-v1 (2026-10-01)
 # 🛡️ PROJECT.md — Sistema QR Hostal Terraza (v1.6.8-FIX)
 
 ## 1. Información General
-*   **Nombre del Proyecto:** Sistema QR Hostal Terraza.
+*   **Nombre del Proyecto:** Sistema QR Hostal Terraza (marca comercial actual desde 2026-11: Taquilla Directa).
 *   **Tipo de Producto:** Plataforma Web de Gestión de Eventos, Ticketing y Control de Aforo (SaaS Multi-tenant).
 *   **Ubicación de Referencia:** Bogotá, Colombia.
 * Estado del Sistema: v1.6.8-FIX — Piloto Oficial de AI-DOS v1.2 / Baseline f1 Certified. [Crónica completa (ADR-021…ADR-064) → anexo](anexos/PROJECT-CRONICA-ESTADO.md#estado-del-sistema) Nota aditiva (2026-10-07): el esquema incorpora el check-in multi-punto con override por ticket (`inscritos.puntos_acceso`) y trazabilidad de `logs` (`evento_id`/`inscrito_id`), migración aplicada en producción — ADR-079.
 *   **Framework de Coordinación:** **AI-DOS v1.2 (PM Hub Engine)**.
 *   **Estándar de Calidad:** Calidad Percibida de **$10,000** (Fidelidad de 1px, Afterglow visual, Geist 900).
-*   **URL Producción:** [https://hostalterraza.vercel.app](https://hostalterraza.vercel.app).
-*   **Repositorio Oficial:** [GitHub - Hostal Terraza](https://github.com/gonzalezjavierbta-afk/hostalterraza).
+*   **URL Producción:** [https://taquilladirecta.com](https://taquilladirecta.com). Nota aditiva (2027-01-01): dominio canonico vigente (el apex responde 200; `www.taquilladirecta.com` redirige 307 al apex). `https://hostalterraza.vercel.app` queda como URL historica: ya no se usa en codigo de produccion (`admin.html:2969` `PUBLIC_BASE = 'https://taquilladirecta.com'`, 0 ocurrencias en HTML/JS).
+*   **Repositorio Oficial:** [GitHub - Hostal Terraza](https://github.com/gonzalezjavierbta-afk/hostalterraza) - (marca actual: Taquilla Directa; rebranding commit `31c92ea`).
 
 ## 2. Visión y Objetivos
 ### 2.1 Objetivo Funcional
@@ -86,6 +86,8 @@ El sistema ha evolucionado de un modelo monolítico a un modelo de **Categorías
 *   Obligatoriedad del **Escudo de Auditoría GOLD** (INFO, DEBUG, LINK, TRACE, TIME) para cada nueva "Cara" visual entregada.
 
 ## 9. Roadmap Inmediato
+> **Nota aditiva (2027-01-01): este roadmap es HISTORICO/LEGACY** (epoca ADR-021, TSK-016/017/018 y Wompi). El estado vigente vive en `NEXT.md` hitos -69/-68 y en `TASKS.md`; verificar ahi antes de ejecutar. El motor publico real es `evento-app.html` (`evento.html` NO existe como archivo).
+
 *   **TSK-016/017/018 (ADR-021, prioridad inmediata):** Cerrar el Wizard Inteligente de Creación — consumir `captura_pura` en `evento.html`, reconciliar `evento.html` vs. `evento3.html` como motor público vigente, y ejecutar la migración SQL de `template_id`/`categoria_slug`/`captura_pura`.
 *   **TSK-SQL:** Migración masiva de nomenclatura en Supabase (P# -> c#/f#/b#).
 *   **TSK-001:** Integración del widget de pagos **Wompi** en `registro.html`.

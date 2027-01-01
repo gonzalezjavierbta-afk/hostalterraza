@@ -624,6 +624,9 @@ Para mantener el control del proyecto y la trazabilidad, se debe seguir esta sec
 4.  **Asunción de Roles:** Asumir estrictamente el rol asignado según la **Matriz de Capacidades de AI-DOS v1.2**.
 
 #### 3. Próximos Objetivos Operativos (Sincronía con TASKS.md)
+
+> **Nota aditiva (2027-01-01):** SECCION LEGACY (2026). El estado vigente esta en los hitos -69/-68 (arriba en este archivo). Lo listado aqui (TSK-025/026/028/035/031/039/016/017/018/010/011, Wompi) no refleja el estado actual; verificar en TASKS.md antes de ejecutar.
+
 *   **Prioridad -1 (TSK-025, ⚠️ bloqueante — desplegar junto con el código, no por separado):** Ejecutar `migrations/adr025_master_admin_separation.sql` en Supabase. El código de `admin.html` ya asume que `is_master_org` existe — si se despliega el HTML sin correr el SQL primero, la org maestra se queda sin acceso al Panel de Sistema.
 *   **Prioridad -1b (TSK-026, hallazgo de auditoría de ADR-025):** Evaluar y retirar las políticas RLS legacy permisivas en `eventos`/`clientes`/`perfiles` que permiten acceso cross-tenant a cualquier cliente autenticado — ver `DECISIONS.md` ADR-025, diagnóstico punto 3.
 *   **Prioridad -1c (TSK-028, hallazgo de TSK-027):** Corregir `generarInforme()` (~L7900 de `admin.html`) para filtrar `inscritos` por `org_id` — mismo frente multi-tenant que TSK-026, detectado como riesgo preexistente durante el módulo de exportación y NO corregido. Ver `DECISIONS.md` ADR-030.
