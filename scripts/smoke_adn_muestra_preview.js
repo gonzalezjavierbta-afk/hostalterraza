@@ -8,7 +8,7 @@
  *   2. Cada plantilla con silo CSS resuelve un payload de muestra valido.
  *   3. Las 4 plantillas legacy de fiesta (sin silo) devuelven null de forma honesta.
  *   4. Formas de content que el renderer consume (objetos, no strings).
- *   5. Imagenes: solo el asset permitido de Supabase Storage.
+ *   5. Imagenes: solo el asset de muestra que declara admin.html (_IMG_MUESTRA).
  *   6. Wiring del panel lateral: ids, funciones de onclick, CSS y hooks.
  *
  * Uso: node scripts/smoke_adn_muestra_preview.js
@@ -21,7 +21,11 @@ var vm = require('vm');
 
 var ROOT = path.resolve(__dirname, '..');
 var ADMIN = path.join(ROOT, 'admin.html');
-var IMG = 'https://ctgyvydzshueemlelkzv.supabase.co/storage/v1/object/public/assets/avatar-default.png';
+// La imagen esperada NO se hardcodea aqui: se resuelve DESDE admin.html
+// (_IMG_MUESTRA, la constante real que consumen los _SAMPLE_EVENTS). Asi el
+// smoke sigue al producto si cambia el asset, y sigue fallando si algun
+// campo de la muestra deja de usar esa imagen.
+var IMG = '';
 
 var pass = 0;
 var fail = 0;
@@ -54,7 +58,7 @@ var b = html.indexOf(END);
 ok('bloque ADN localizado en admin.html', a > -1 && b > a, 'start=' + a + ' end=' + b);
 
 var block = html.slice(a, b);
-block += '\n;({_THEME_TYPE,_THEME_TPL,_THEME_TPL_PREVIEW,_THEME_FICHA,_THEME_FX,_TPL_CON_SILO,_SAMPLE_EVENTS,_muestraPayload});';
+block += '\n;({_THEME_TYPE,_THEME_TPL,_THEME_TPL_PREVIEW,_THEME_FICHA,_THEME_FX,_TPL_CON_SILO,_SAMPLE_EVENTS,_muestraPayload,_IMG_MUESTRA});';
 
 var sandbox = {
   document: {
@@ -78,6 +82,11 @@ try {
 
 if (data) {
   ok('bloque ADN evalua sin error', true);
+
+  IMG = (typeof data._IMG_MUESTRA === 'string') ? data._IMG_MUESTRA : '';
+  ok('_IMG_MUESTRA de admin.html resuelta (asset de muestra, no vacia)',
+    IMG.length > 20 && (IMG.indexOf('data:') === 0 || IMG.indexOf('https://') === 0),
+    'len=' + IMG.length + ' ini=' + IMG.slice(0, 24));
 
   var themes = Object.keys(data._THEME_TYPE);
   ok('catalogo de plantillas = 22', themes.length === 22, String(themes.length));

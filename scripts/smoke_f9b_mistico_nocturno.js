@@ -621,17 +621,29 @@ var B9 = /it\.estilo/.test(bKernel) && !/it\s*\.\s*tema/.test(bKernel) &&
         /__BANNER_ESTILOS\[__est\] \? __est : 'dorado'/.test(bKernel);
 check(B9, 'B9: el banner lee estilo y jamas tema como campo de estilo', 'lectura de estilo/tema incorrecta');
 
-/* --- B10: el prefijo del avatar coincide con la fuente unica -------------- */
+/* --- B10: avatar de fallback DEFINIDO y no vacio en kernel y en og ------ */
+/* Contrato vigente (ADR-008): el kernel define UNA vez el data-URI del avatar
+   (__AVATAR_FALLBACK_IMG) y el segmento de banners la REFERENCIA
+   (__BANNER_AVATAR = __AVATAR_FALLBACK_IMG) en vez de repetir el literal;
+   api/evento-og.js conserva su FALLBACK_IMG para og:image, no vacio y usado.
+   El contrato viejo (mismo prefijo de URL avatar-default.png) ya no aplica:
+   el kernel usa un data-URI inline y og usa otra URL. */
 var og = read('api/evento-og.js');
-var ogUrl = '';
-if (og) { var mOg = og.match(/'(https?:\/\/[^']+avatar-default\.png)'/); ogUrl = mOg ? mOg[1] : ''; }
-var mBk = bKernel.match(/const __BANNER_AVATAR = '([^']+)';/);
-var bkUrl = mBk ? mBk[1] : '';
-var ogPre = ogUrl ? ogUrl.slice(0, ogUrl.lastIndexOf('/') + 1) : '';
-var B10 = !!og && ogUrl !== '' && bkUrl !== '' && ogPre !== '' &&
-          bkUrl.slice(0, ogPre.length) === ogPre && bkUrl.slice(ogPre.length) === ogUrl.slice(ogPre.length);
-check(B10, 'B10: el prefijo de la URL del avatar del kernel coincide con la fuente unica de api/evento-og.js',
-  'og=' + ogUrl + ' kernel=' + bkUrl);
+var mAvSrc = kernel.match(/const __AVATAR_FALLBACK_IMG\s*=\s*([\s\S]*?);\r?\n/);
+var avVal = '';
+if (mAvSrc) {
+  try { avVal = String(vm.runInNewContext('(' + mAvSrc[1] + ')', { encodeURIComponent: encodeURIComponent })); }
+  catch (e) { avVal = ''; }
+}
+var B10av = avVal.length > 20 && avVal.indexOf('data:image/svg+xml') === 0;
+var B10bk = /const __BANNER_AVATAR = __AVATAR_FALLBACK_IMG;/.test(bKernel);
+var ogFb = '';
+if (og) { var mFb = og.match(/var FALLBACK_IMG = '([^']+)';/); ogFb = mFb ? mFb[1] : ''; }
+var ogUsos = og ? (og.split('FALLBACK_IMG').length - 1) : 0;
+var B10og = !!og && ogFb.length > 10 && ogUsos >= 3;
+var B10 = B10av && B10bk && B10og;
+check(B10, 'B10: avatar del kernel definido y no vacio (__BANNER_AVATAR = __AVATAR_FALLBACK_IMG) y FALLBACK_IMG de api/evento-og.js definido y usado',
+  'kernelAvatar=' + avVal.length + ' bannerRef=' + B10bk + ' ogFallback=' + ogFb + ' ogUsos=' + ogUsos);
 
 /* --- C11: las 2 plantillas de grid-template-areas declaran las 2 areas ----- */
 var areaList = [];

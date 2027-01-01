@@ -929,7 +929,13 @@ function s11(src) {
   ok(!!f, 'S11 mostrarTicket se extrajo por balance de llaves');
   if (!f) return null;
   ok(f.indexOf('_generarTicketCanvasReg(') !== -1, 'S11 mostrarTicket invoca el render 1080x1920');
-  ok(f.indexOf('.then(') !== -1, 'S11 mostrarTicket resuelve el canvas de forma asincrona');
+  /* Asincronia del RENDER: la llamada a _generarTicketCanvasReg tiene que ir
+     precedida de await o encadenada con .then(); un await suelto en otra parte
+     de la funcion no cuenta (el contrato es que se ESPERE el lienzo). */
+  var aw = /(?:^|[^\w.$])await\s+_generarTicketCanvasReg\s*\(/.test(f);
+  var th = /_generarTicketCanvasReg\s*\([\s\S]*?\)\s*\.then\s*\(/.test(f);
+  ok(aw || th, 'S11 mostrarTicket resuelve el canvas de forma asincrona (await o .then sobre el render)',
+    'await=' + aw + ' then=' + th);
   ok(f.indexOf('toDataURL') !== -1, 'S11 usa el dataURL del canvas');
   ok(f.indexOf("createElement('img')") !== -1, 'S11 reemplaza #reg-qr por un <img> del canvas');
   ok(f.indexOf('reg-qr') !== -1, 'S11 opera sobre #reg-qr');
