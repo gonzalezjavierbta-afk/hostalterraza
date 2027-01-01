@@ -62,13 +62,13 @@
 --   * Reversible con DROP COLUMN (ver ROLLBACK al final, comentado).
 --
 -- Idempotencia (ADR-008): 100%. ADD COLUMN IF NOT EXISTS, COMMENT ON COLUMN
--- (reemplaza el texto anterior), constraints dentro de bloque DO con
--- EXCEPTION WHEN duplicate_object, y el UPDATE del backfill filtrado por
+-- (reemplaza el texto anterior), los CHECK con DROP CONSTRAINT IF EXISTS mas
+-- ADD CONSTRAINT (sin bloque DO ni dollar-quoting), y el UPDATE del backfill filtrado por
 -- lat IS NULL AND lng IS NULL (no sobrescribe una coordenada ya cargada desde
 -- admin). El archivo puede correrse 2+ veces sin error ni efecto adicional.
 --
 -- Notas tecnicas:
---   * Todo dentro de BEGIN/COMMIT: si algo falla no queda esquema a medias.
+--   * Sin BEGIN/COMMIT global: cada sentencia es idempotente por si sola (v2).
 --   * NOTIFY pgrst, 'reload schema': una columna nueva no es visible para
 --     PostgREST hasta recargar el cache (mismo patron que adr051/adr073/
 --     adr079/adr082).
@@ -140,7 +140,7 @@ NOTIFY pgrst, 'reload schema';
 
 -- ============================================================================
 -- VERIFICACION POSTERIOR (comentado, NO ejecutable desde este archivo).
--- Correr aparte en el SQL Editor, despues del COMMIT.
+-- Correr aparte en el SQL Editor, despues de ejecutar el archivo.
 -- ============================================================================
 
 -- [1/3] Columnas creadas (esperado: 2 filas, lat y lng, double precision, YES, NULL)
@@ -178,8 +178,8 @@ NOTIFY pgrst, 'reload schema';
 -- credenciales en el repo): la ejecuta Direccion.
 --
 --   1. Supabase Dashboard -> SQL Editor -> New query.
---   2. Pegar TODO este archivo (BEGIN ... COMMIT) y ejecutar UNA sola vez.
---      Es idempotente, pero una sola invocacion evita partir la transaccion.
+--   2. Pegar TODO este archivo (lat/lng, CHECK y backfill) y ejecutar UNA sola vez.
+--      No hay BEGIN/COMMIT ni transaccion global: cada sentencia es idempotente.
 --   3. Correr las 3 queries de verificacion de arriba.
 --   4. Avisar al kernel/backend para que usen lat/lng cuando existan (fuera del
 --      alcance de esta migracion; esta migracion solo habilita el dato).
