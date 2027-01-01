@@ -425,6 +425,7 @@ inscritos -> eventos (es el que ya trae el bloque).
 > `COALESCE` propuesto no cubre un `qr_code` **no vacio pero que no es URL** (`'QR-' + UID()`); la
 > version aplicada usa un `CASE` por forma (`~* '^https?://'`).
 > **ACTUALIZADO 2027-01-01 (aditivo):** el archivo a pegar es **`migrations/adr078b_fix_cron_recordatorios.sql` v1.3** (commit `12bb91e`, hardening R3; 590 lineas / 32.270 bytes): **sustituye a v1.2/v1.1 y se pega COMPLETO, una sola vez**. **v1.3 NO esta aplicada en Supabase** (en la base sigue la v1.0 del 2026-11-01). Queda pendiente confirmar si la Edge `send-ticket-email` **desplegada** ya acepta codigos `QR-...` (repo: `index.ts:353-361`) o es la previa que exige `https?://`.
+> **ACTUALIZADO 2027-01-01 (aditivo; la linea de arriba se conserva):** **v1.3 FUE APLICADA por Direccion el 2027-01-01** en Supabase > SQL Editor con `service_role`, archivo completo (commit `12bb91e`). **Falta correr las verificaciones (1)-(8)** del propio archivo y las **4 consultas de cierre** de `TASKS.md:970-975` (`fn_enviar_recordatorios_pendientes()` -> jsonb; filas en `email_envios_log` `tipo='recordatorio'`; `cron.job` = 1 fila `active=true` `'5 * * * *'`; `cron.job_run_details.status='succeeded'`): **ningun resultado esta reportado todavia** y **TSK-126 sigue ABIERTA**. Sigue pendiente confirmar si la Edge `send-ticket-email` **desplegada** acepta codigos `QR-...`.
 
 Decision de `@architect` + gate de ?2 antes de tocar `migrations/` o la Edge Function.
 
