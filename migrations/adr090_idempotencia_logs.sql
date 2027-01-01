@@ -147,6 +147,32 @@ CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS uv_logs_entrada_idem
 
 
 -- ----------------------------------------------------------------------------
+-- PASO 5B | INDICE UNICO DE TRAZA POR op_id (cierra H1 del runbook, TSK-134)
+--
+-- v1.1 - 2027-01-01 - agregado por @sql-security.
+-- H1 (migrations/adr090_runbook.md, seccion 9): la tabla de decision del ADR-090
+--   exige un indice por op_id en AMBAS ramas y este archivo no lo traia. Sin el,
+--   la rama (iii) de TSK-134 (duplicados > 0: crear SOLO el indice de op_id) se
+--   quedaba sin DDL aplicable y el drenaje del outbox sin red de idempotencia.
+-- Forma elegida: UNIQUE parcial, la recomendada por el runbook. op_id identifica
+--   UNA operacion de escaneo: un reintento del drenaje debe colisionar (23505) y
+--   el cliente lo trata como "ya aplicado", nunca como log duplicado.
+-- WHERE op_id IS NOT NULL: las filas historicas tienen op_id NULL y en un UNIQUE
+--   los NULL son distintos entre si, asi que el historico no bloquea la creacion
+--   y queda intacto (Cero Borrado, Oro #2).
+-- Seguro en las DOS ramas: op_id es columna nueva (PASO 1), todas las filas
+--   existentes estan en NULL, de modo que la creacion no puede fallar por
+--   duplicados. Es el indice que se aplica primero cuando B > 0.
+-- CONCURRENTLY + IF NOT EXISTS: mismo criterio que el PASO 5. Verificar
+--   pg_index.indisvalid (PASO 8): si quedo INVALID (R11), DROP INDEX
+--   CONCURRENTLY y reintentar.
+-- ----------------------------------------------------------------------------
+CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS uv_logs_op_id
+    ON public.logs (op_id)
+    WHERE op_id IS NOT NULL;
+
+
+-- ----------------------------------------------------------------------------
 -- PASO 6 | RLS Y GRANTS: que hace falta para que anon siga insertando
 --
 -- RLS se evalua por FILA y por POLICY, nunca por columna: agregar op_id/offline
@@ -196,6 +222,13 @@ NOTIFY pgrst, 'reload schema';
 --       AND c.relname='uv_logs_entrada_idem';
 --     Esperado: es_unico=true, es_valido=true
 --
+-- (3b) Indice de op_id valido y unico (PASO 5B):
+--     SELECT c.relname, i.indisunique, i.indisvalid, pg_get_indexdef(i.indexrelid)
+--     FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid
+--     WHERE i.indrelid='public.logs'::regclass
+--       AND c.relname='uv_logs_op_id';
+--     Esperado: es_unico=true, es_valido=true
+--
 -- (4) Cero duplicados vivos (debe devolver 0 filas):
 --     SELECT evento_id, qr_code, COALESCE(punto_acceso,''), count(*)
 --     FROM public.logs
@@ -214,6 +247,7 @@ NOTIFY pgrst, 'reload schema';
 -- Orden obligatorio: indice, CHECK, columnas.
 --
 --   DROP INDEX CONCURRENTLY IF EXISTS public.uv_logs_entrada_idem;
+--   DROP INDEX CONCURRENTLY IF EXISTS public.uv_logs_op_id;
 --   ALTER TABLE public.logs DROP CONSTRAINT IF EXISTS logs_resultado_canonico_chk;
 --   ALTER TABLE public.logs DROP COLUMN IF EXISTS offline;
 --   ALTER TABLE public.logs DROP COLUMN IF EXISTS op_id;
