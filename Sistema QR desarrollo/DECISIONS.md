@@ -185,6 +185,19 @@ Este documento registra todas las decisiones técnicas y de arquitectura relevan
 > | **Verificacion** | `node --check api/evento-og.js` **1/1 OK**; `node scripts/smoke_all.js` **19 smokes / 16 PASS / 3 FAIL PREEXISTENTES** (sin regresiones atribuibles a este commit). **0 DDL, 0 migraciones, 0 endpoints, 0 IDs del Contrato v112 retirados.** |
 > | **Referencias** | `TASKS.md` nota de delta **"ONERROR ADR-008 EN 36 `<img>`"** (2027-01-01) y **TSK-144** punto 9; `NEXT.md` hito **-69**; commit **`86435e2`**. |
 
+> **ADR-008 - NOTA ADITIVA (2027-01-01, segunda): el fallback de avatar del kernel puede ser `data:`-URI; el `og:image` NO.** *No nace ADR nueva (no hay hueco de numeracion limpio que justifique abrir uno: es una precision de ADR-008, no un contrato nuevo). La ficha de ADR-008 y sus filas de arriba NO se reescriben.*
+>
+> | Campo | Contenido |
+> |---|---|
+> | **ID** | ADR-008 (nota aditiva; **sin ADR nuevo**) |
+> | **Fecha** | 2027-01-01 |
+> | **Autor** | Documentation Specialist (`@docs-keeper`) sobre el commit `a47ae8a` (`test(smoke): reparar 3 smokes obsoletos ... -> 19/19 PASS`) |
+> | **Regla de diseno (kernel / UI)** | El **fallback del avatar del kernel** (`evento-app.html:405`, `__AVATAR_FALLBACK_IMG`) **puede ser un `data:image/svg+xml` inline**: lo pinta el navegador, no viaja por red y no depende de ningun archivo. |
+> | **Regla de diseno (Open Graph)** | El **`og:image` NO puede ser `data:`-URI ni SVG inline**: lo descargan **crawlers** (WhatsApp, Facebook) que **no soportan `data:` ni SVG inline**. Debe ser una **URL `https` absoluta**: `api/evento-og.js:11` usa `FALLBACK_IMG = 'https://taquilladirecta.com/assets/og-taquilladirecta.png'`. |
+> | **Consecuencia** | Un fallback `data:` en el kernel y una URL `https` en `api/evento-og.js` **no son una divergencia ni un bug**: son **dos superficies con consumidores distintos**. Queda **obsoleto** el viejo contrato B10 ("mismo prefijo `avatar-default.png`") y se **elimino** de los smokes en `a47ae8a`. |
+> | **Verificacion** | `node scripts/smoke_all.js` -> **19 smokes / 19 PASS / 0 FAIL** (`VEREDICTO: PASS`), verificado en disco el 2027-01-01: `smoke_adn_muestra_preview.js` **49/49** (extrae `_IMG_MUESTRA` de `admin.html:4034`, `data:image/svg+xml`), `smoke_f9b_mistico_nocturno.js` **104/0** (B10 reescrito), `smoke_ticket_diseno.js` **265/265** (S11 exige `await`/`.then(` sobre `_generarTicketCanvasReg(`; `mostrarTicket` es `async` desde `registroaforo.html:1187`). **0 cambios de producto** en `a47ae8a` (3 archivos en `scripts/`, +41 / -14). |
+> | **Referencias** | ADR-008; `TASKS.md` nota de delta **"3 SMOKES OBSOLETOS REPARADOS"** (2027-01-01); `NEXT.md` hito **-69**; commits **`a47ae8a`**, **`86435e2`**. |
+
 ### IDs de ADR referenciados sin sección propia
 
 | ID | Observación |
