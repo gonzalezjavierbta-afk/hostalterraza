@@ -424,6 +424,7 @@ inscritos -> eventos (es el que ya trae el bloque).
 > `...?slug=` sin evento) **pendiente de re-aplicar**. Nota: la Opcion A de abajo se quedo corta — el
 > `COALESCE` propuesto no cubre un `qr_code` **no vacio pero que no es URL** (`'QR-' + UID()`); la
 > version aplicada usa un `CASE` por forma (`~* '^https?://'`).
+> **ACTUALIZADO 2027-01-01 (aditivo):** el archivo a pegar es **`migrations/adr078b_fix_cron_recordatorios.sql` v1.3** (commit `12bb91e`, hardening R3; 590 lineas / 32.270 bytes): **sustituye a v1.2/v1.1 y se pega COMPLETO, una sola vez**. **v1.3 NO esta aplicada en Supabase** (en la base sigue la v1.0 del 2026-11-01). Queda pendiente confirmar si la Edge `send-ticket-email` **desplegada** ya acepta codigos `QR-...` (repo: `index.ts:353-361`) o es la previa que exige `https?://`.
 
 Decision de `@architect` + gate de ?2 antes de tocar `migrations/` o la Edge Function.
 
