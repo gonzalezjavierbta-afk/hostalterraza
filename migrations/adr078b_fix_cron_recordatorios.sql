@@ -1,14 +1,26 @@
 -- ============================================================================
 -- ADR-078b | Hotfix del cron de recordatorios automaticos (H1 + H2b + H9)
 -- Archivo   : migrations/adr078b_fix_cron_recordatorios.sql
--- Version   : v1.1
--- Fecha     : 2026-11-01
+-- Version   : v1.2
+-- Fecha     : 2027-01-01
 -- Autor     : @sql-security (ExploraCO)
 -- Base      : migrations/adr078_cron_recordatorios.sql (version VIGENTE, sin
 --             modificar). Esta migracion solo reemplaza el cuerpo de la funcion
 --             public.fn_enviar_recordatorios_pendientes().
 -- ============================================================================
 -- HISTORIAL DE VERSIONES DE ESTE ARCHIVO
+--   v1.2 (2027-01-01): hardening R1 + R2, sin tocar la firma.
+--        (a) R1: el qr_code del inscrito y el slug se sanean de controles
+--            C0/C1 y se truncan a 600 antes de la RPC. Un 'https://...' con un
+--            control char hacia que fn_adr076_texto_limpio lanzara 22023 y esa
+--            excepcion, no capturada, abortaba el loop completo.
+--        (b) R2: el nombre se sanea de controles, se trunca a 120 (la Edge
+--            responde 400 por encima de MAX_NOMBRE_LEN) y conserva el fallback
+--            'Asistente' si queda vacio.
+--        (c) Verificaciones: (6) reescrita como SQL ejecutable solo sobre
+--            'b9-smoke-evt', (8) nueva de paridad y permisos, H9 actualizado.
+--        Firma, RETURNS jsonb, SECURITY DEFINER, search_path, REVOKE/GRANT y
+--        la frontera de idempotencia quedan INTACTOS.
 --   v1.1 (2026-11-01): blindaje slug NULL. v1.0 ya aplicada en la base;
 --        re-ejecutar este archivo para tomar v1.1.
 --        Si eventos.slug es NULL o vacio, el ELSE del CASE ya no produce
@@ -49,11 +61,41 @@
 --   El COALESCE(NULLIF(btrim(qr_code), ''), ...) solo cubria NULL/vacio. Pero el
 --   qr_code mayoritario NO es una URL: admin.html genera 'QR-' + UID() (codigo
 --   corto), y registroaforo.html:704 y registroaforo.html:840 hacen lo mismo.
---   La Edge Function (supabase/functions/send-ticket-email/index.ts:276-280)
---   exige /^https?:\/\//i y si no lanza 400 "qrCode debe ser una URL http o
---   https". Con COALESCE, un 'QR-A1B2C3' no vacio seguia produciendo 400 y el
---   recordatorio no salia: H1 quedaba abierto por otra puerta. El CASE decide
---   por FORMA (es URL o no), no por VACIO.
+--   Con COALESCE, un 'QR-A1B2C3' no vacio no resolvia la entrega.
+--   ACTUALIZADO v1.2 (2027-01-01), verificado en disco: la Edge Function
+--   VIGENTE (supabase/functions/send-ticket-email/index.ts:353-361) ya NO
+--   exige URL http(s). Acepta DOS formas: /^https?:\/\//i (index.ts:356) O el
+--   codigo corto con prefijo 'QR-' (QR_CODE_PREFIX, index.ts:172 y :357), y
+--   solo rechaza con 'qrCode_invalido' lo que no sea ninguna de las dos
+--   (index.ts:358). Por tanto el CASE ya NO es imprescindible para que el
+--   correo salga: un 'QR-A1B2C3' pasaria la Edge tal cual.
+--   SE CONSERVA igual (decision v1.2) por dos razones: (a) valida la URL en el
+--   origen, porque el CASE decide por FORMA (es URL http(s) o no), no por
+--   VACIO; y (b) el enlace canonico del evento es una URL estable y
+--   accionable en el cuerpo del correo, mientras que un 'QR-...' suelto
+--   depende del render de la Edge. El CASE no cambia de forma ni de ramas.
+--
+-- ENDURECIMIENTO R1 + R2 (v1.2) - mismo validador, entrada ya limpia
+--   fn_adr076_texto_limpio (adr076:443-451) RECHAZA con SQLSTATE 22023 todo
+--   control C0 ([[:cntrl:]]: CR, LF, NUL, TAB, ESC) y todo control C1
+--   (U+0080-U+009F). Esa excepcion NO la captura el bloque fail-open de adr076
+--   (abre en adr076:869, es decir DESPUES de la validacion de :789-799), asi
+--   que un solo inscrito con un control char en qr_code o nombre tiraba
+--   fn_enviar_recordatorios_pendientes() completa: el job quedaba 'failed' y
+--   ningun otro inscrito de la corrida recibia correo (R1).
+--   R1: el qr_code del inscrito y el slug del evento se sanean de controles y
+--       se truncan ANTES de llegar a la RPC (600 el qr_code; 554 el slug, que
+--       es 600 menos los 46 chars del prefijo '.../evento.html?slug='). Un
+--       qr_code largo (>600) o con control char ya no dispara 22023.
+--   R2: el nombre se sanea de controles y se trunca a 120, que es el maximo
+--       que acepta la Edge (MAX_NOMBRE_LEN, index.ts:155 y :350; por encima
+--       responde 400). Si queda vacio tras sanear y btrim, cae a 'Asistente'.
+--   Saneo con funciones NATIVAS, sin helpers nuevos: regexp_replace con la
+--   MISMA clase POSIX que usa el validador ('[[:cntrl:]]' y '[\u0080-\u009F]')
+--   y left() (cuenta caracteres, no bytes: no parte un UTF-8 multi-byte).
+--   El escape '\u0080' se escribe en ASCII puro (6 bytes) y lo expande el
+--   motor regex de Postgres, igual que en adr076:448. Nada de bytes > 127.
+--   La firma de la funcion NO cambia: el saneo son variables locales.
 --
 -- COLUMNAS USADAS (verificadas contra las migraciones versionadas, ADR-006)
 --   - eventos.slug      -> existe; la usa adr074 (linea 497: SELECT e.slug) y
@@ -140,6 +182,11 @@ DECLARE
     v_errores  integer := 0;
     r          record;
     v_resp     jsonb;
+    -- v1.2 (R1/R2): copias saneadas antes de la RPC. Declararlas en el DECLARE
+    -- NO toca la firma ni el RETURNS de la funcion.
+    v_qr_txt   text;
+    v_nombre   text;
+    v_slug_txt text;
 BEGIN
     FOR r IN
         SELECT e.id              AS evento_id,
@@ -178,26 +225,63 @@ BEGIN
     LOOP
         v_eventos := v_eventos + 1;
 
+        -- ------------------------------------------------------------------
+        -- R1/R2 (v1.2): saneo de controles ANTES de la RPC.
+        -- La validacion de adr076:789-799 lanza 22023 ante cualquier control
+        -- C0/C1 y esa excepcion no se captura (el fail-open abre en adr076:869,
+        -- despues): un solo inscrito con control char en qr_code/nombre
+        -- abortaba el loop completo. Se limpia con la MISMA clase POSIX que
+        -- valida el validador y se trunca a su p_max, de modo que ningun valor
+        -- pueda volver a disparar 22023 por control ni por longitud.
+        -- ------------------------------------------------------------------
+        v_qr_txt := left(
+                        btrim(
+                            regexp_replace(
+                                regexp_replace(COALESCE(r.inscrito_qr, ''),
+                                    '[[:cntrl:]]', '', 'g'),
+                                '[\u0080-\u009F]', '', 'g')),
+                        600);
+
+        -- 554 = 600 (p_max de qr_code) - 46 (largo del prefijo
+        -- 'https://taquilladirecta.com/evento.html?slug=').
+        v_slug_txt := left(
+                          btrim(
+                              regexp_replace(
+                                  regexp_replace(COALESCE(r.evento_slug, ''),
+                                      '[[:cntrl:]]', '', 'g'),
+                                  '[\u0080-\u009F]', '', 'g')),
+                          554);
+
+        v_nombre := left(
+                        btrim(
+                            regexp_replace(
+                                regexp_replace(COALESCE(r.inscrito_nombre, ''),
+                                    '[[:cntrl:]]', '', 'g'),
+                                '[\u0080-\u009F]', '', 'g')),
+                        120);
+        IF v_nombre = '' THEN
+            v_nombre := 'Asistente';
+        END IF;
+
         -- H1: p_qr_code es OBLIGATORIO en la RPC (adr076 L791).
-        -- H9: ademas debe ser http(s) para la Edge Function (index.ts L276-280),
-        -- y el qr_code real de admin/registroaforo es 'QR-XXXX' (codigo corto,
-        -- NO URL). Por eso CASE por forma y no COALESCE por vacio: solo se
-        -- conserva el qr_code si ya es una URL; en cualquier otro caso se manda
-        -- el enlace canonico del evento por slug, y si el slug falta, la raiz
+        -- H9: el CASE por forma (URL http(s) o no) se conserva aunque la Edge
+        -- vigente (index.ts:353-361) acepte tambien el codigo corto 'QR-...':
+        -- valida la URL en el origen y garantiza un enlace canonico y estable
+        -- al evento. Si el slug falta o queda vacio tras sanear, cae a la raiz
         -- del dominio (v1.1: nunca una URL con '?slug=' vacio).
         -- H2b: p_nombre vacio/NULL se convierte en 'Asistente' para que la clave
         -- nunca desaparezca del jsonb (jsonb_strip_nulls) y la Edge Function no
         -- responda 400.
         v_resp := public.enviar_email_registro(
             p_email             => r.inscrito_email,
-            p_nombre            => COALESCE(NULLIF(btrim(r.inscrito_nombre), ''), 'Asistente'),
+            p_nombre            => v_nombre,
             p_qr_code           => CASE
-                                       WHEN btrim(COALESCE(r.inscrito_qr, '')) ~* '^https?://'
-                                         THEN btrim(r.inscrito_qr)
+                                       WHEN v_qr_txt ~* '^https?://'
+                                         THEN v_qr_txt
                                        ELSE CASE
-                                                WHEN COALESCE(btrim(r.evento_slug), '') <> ''
+                                                WHEN v_slug_txt <> ''
                                                   THEN 'https://taquilladirecta.com/evento.html?slug='
-                                                       || btrim(r.evento_slug)
+                                                       || v_slug_txt
                                                 ELSE 'https://taquilladirecta.com/'
                                             END
                                    END,
@@ -285,18 +369,97 @@ COMMIT;
 --     ORDER BY start_time DESC LIMIT 5;
 --     -- Esperado: status = 'succeeded' (antes: 'failed' con 22023).
 --
--- (6) Reproduccion de H1/H2b/H9 ya cubierta: un inscrito con nombre NULL,
---     qr_code NULL y qr_code con codigo corto ('QR-XXXX', como los que genera
---     admin.html y registroaforo.html) debe enviar igual: el CASE lo sustituye
---     por el enlace del evento. El fixture B9 prueba el camino con datos
---     completos; para el camino degradado:
---     -- UPDATE ... NO usar en produccion; solo en el evento del smoke.
---     -- INSERT de un inscrito del evento 'b9-smoke-evt' con nombre y qr_code
---     -- en NULL (y otro con qr_code = 'QR-TEST01'), y volver a correr (1).
---     -- Esperado en los tres: estado 'enviado'.
+-- (6) Camino degradado (R1 + R2 de v1.2): 2 inserts de fixture y corrida.
+--     ALCANCE OBLIGATORIO: SOLO sobre el evento del smoke 'b9-smoke-evt'. NO
+--     ejecutar en un evento real ni cambiar el WHERE evento_id = 'b9-smoke-evt'.
+--     Cada INSERT copia la fila molde de ESE evento (jsonb_populate_record
+--     respeta tipos y NOT NULL) y sobrescribe solo id/email/cedula/nombre/
+--     qr_code. Para dejar una columna en NULL se usa 'null'::jsonb: un NULL de
+--     SQL en jsonb_set anula el documento entero y el INSERT fallaria.
+--
+--     BEGIN;
+--     -- 6.1 nombre NULL y qr_code NULL -> 'Asistente' + enlace del evento.
+--     INSERT INTO public.inscritos
+--     SELECT (q.r).*
+--     FROM (
+--       SELECT jsonb_populate_record(
+--                NULL::public.inscritos,
+--                jsonb_set(
+--                  jsonb_set(
+--                    jsonb_set(
+--                      jsonb_set(
+--                        jsonb_set(to_jsonb(s),
+--                          '{id}',        to_jsonb(gen_random_uuid()::text)),
+--                        '{email}',       to_jsonb('PON_AQUI_TU_CORREO@gmail.com'::text)),
+--                      '{cedula}',        to_jsonb('999999901'::text)),
+--                    '{nombre}',          'null'::jsonb),
+--                  '{qr_code}',           'null'::jsonb)
+--              ) AS r
+--       FROM (SELECT * FROM public.inscritos
+--             WHERE evento_id = 'b9-smoke-evt' ORDER BY ctid LIMIT 1) s
+--     ) q;
+--
+--     -- 6.2 qr_code con codigo corto 'QR-TEST01' (NO es URL) -> el CASE manda
+--     --     el enlace canonico del evento por slug.
+--     INSERT INTO public.inscritos
+--     SELECT (q.r).*
+--     FROM (
+--       SELECT jsonb_populate_record(
+--                NULL::public.inscritos,
+--                jsonb_set(
+--                  jsonb_set(
+--                    jsonb_set(
+--                      jsonb_set(
+--                        jsonb_set(to_jsonb(s),
+--                          '{id}',        to_jsonb(gen_random_uuid()::text)),
+--                        '{email}',       to_jsonb('PON_AQUI_TU_CORREO@gmail.com'::text)),
+--                      '{cedula}',        to_jsonb('999999902'::text)),
+--                    '{nombre}',          to_jsonb('B9 Degradado'::text)),
+--                  '{qr_code}',           to_jsonb('QR-TEST01'::text))
+--              ) AS r
+--       FROM (SELECT * FROM public.inscritos
+--             WHERE evento_id = 'b9-smoke-evt' ORDER BY ctid LIMIT 1) s
+--     ) q;
+--     COMMIT;
+--
+--     -- 6.3 Repetir (1). Esperado: jsonb con eventos >= 1 y enviados >= 1 por
+--     --     cada fixture nuevo (ningun SQLSTATE 22023).
+--     SELECT public.fn_enviar_recordatorios_pendientes();
+--
+--     -- 6.4 SELECT esperado: 1 fila por fixture, estado 'enviado', y ni 22023
+--     --     ni 'nombre es obligatorio' en error_texto.
+--     SELECT idempotency_key, destinatario, estado, error_texto, enviado_at
+--     FROM public.email_envios_log
+--     WHERE tipo = 'recordatorio'
+--       AND created_at > now() - interval '15 minutes'
+--     ORDER BY created_at DESC;
+--     -- Esperado: estado = 'enviado' en las 2 filas nuevas; error_texto NULL.
 --
 -- (7) ASCII-safety del archivo (debe dar 0 coincidencias):
 --     Select-String -Path migrations/adr078b_fix_cron_recordatorios.sql -Pattern '[^\x00-\x7F]'
+--
+-- (8) Paridad estructural y permisos de la funcion reemplazada. Solo lectura.
+--     Esperado, en este orden, en una sola fila:
+--       true | {search_path=public, pg_temp} | true | true | false | false | true
+--     SELECT p.prosecdef                                                    AS secdef,
+--            p.proconfig                                                    AS config,
+--            pg_get_functiondef(p.oid)
+--                LIKE '%https://taquilladirecta.com/%'                      AS url_dominio,
+--            pg_get_functiondef(p.oid) LIKE '%Asistente%'                   AS fallback_nombre,
+--            has_function_privilege('anon',
+--                'public.fn_enviar_recordatorios_pendientes()', 'EXECUTE')  AS anon_puede,
+--            has_function_privilege('authenticated',
+--                'public.fn_enviar_recordatorios_pendientes()', 'EXECUTE')  AS authenticated_puede,
+--            has_function_privilege('service_role',
+--                'public.fn_enviar_recordatorios_pendientes()', 'EXECUTE')  AS service_role_puede
+--     FROM pg_proc p
+--     JOIN pg_namespace n ON n.oid = p.pronamespace
+--     WHERE n.nspname = 'public'
+--       AND p.proname = 'fn_enviar_recordatorios_pendientes'
+--       AND p.pronargs = 0;
+--     -- Lectura: secdef = SECURITY DEFINER; config = search_path fijo;
+--     -- el cuerpo conserva el dominio del enlace y el fallback de nombre;
+--     -- anon y authenticated NO pueden ejecutarla; service_role SI.
 -- ===========================================================================
 -- RE-AGENDA DEL CRON (comentado a proposito; NO ejecutar en este hotfix)
 --   El job ya existe y esta active. Solo si se reconstruye desde cero:
