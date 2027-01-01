@@ -1,7 +1,7 @@
 -- ============================================================================
 -- ADR-078b | Hotfix del cron de recordatorios automaticos (H1 + H2b + H9)
 -- Archivo   : migrations/adr078b_fix_cron_recordatorios.sql
--- Version   : v1.2
+-- Version   : v1.3
 -- Fecha     : 2027-01-01
 -- Autor     : @sql-security (ExploraCO)
 -- Base      : migrations/adr078_cron_recordatorios.sql (version VIGENTE, sin
@@ -9,6 +9,12 @@
 --             public.fn_enviar_recordatorios_pendientes().
 -- ============================================================================
 -- HISTORIAL DE VERSIONES DE ESTE ARCHIVO
+--   v1.3 (2027-01-01): hardening R3, sin tocar la firma.
+--        Saneo de controles C0/C1, btrim y left() al p_max REAL de la RPC
+--        para i.email (254), i.cedula (32), evento_nombre (200),
+--        evento_fecha (80), evento_hora (20) y evento_lugar (200). Email
+--        vacio o con forma invalida tras sanear: la fila cuenta en 'errores'
+--        y se salta (CONTINUE), sin inventar direccion de relleno.
 --   v1.2 (2027-01-01): hardening R1 + R2, sin tocar la firma.
 --        (a) R1: el qr_code del inscrito y el slug se sanean de controles
 --            C0/C1 y se truncan a 600 antes de la RPC. Un 'https://...' con un
@@ -75,7 +81,7 @@
 --   accionable en el cuerpo del correo, mientras que un 'QR-...' suelto
 --   depende del render de la Edge. El CASE no cambia de forma ni de ramas.
 --
--- ENDURECIMIENTO R1 + R2 (v1.2) - mismo validador, entrada ya limpia
+-- ENDURECIMIENTO R1 + R2 (v1.2) + R3 (v1.3) - mismo validador, entrada ya limpia
 --   fn_adr076_texto_limpio (adr076:443-451) RECHAZA con SQLSTATE 22023 todo
 --   control C0 ([[:cntrl:]]: CR, LF, NUL, TAB, ESC) y todo control C1
 --   (U+0080-U+009F). Esa excepcion NO la captura el bloque fail-open de adr076
@@ -93,6 +99,31 @@
 --   Saneo con funciones NATIVAS, sin helpers nuevos: regexp_replace con la
 --   MISMA clase POSIX que usa el validador ('[[:cntrl:]]' y '[\u0080-\u009F]')
 --   y left() (cuenta caracteres, no bytes: no parte un UTF-8 multi-byte).
+--   R3 (v1.3): el riesgo residual que la auditoria de v1.2 dejo abierto era
+--       el resto de campos que van a fn_adr076_texto_limpio (adr076:789-798):
+--       i.email, i.cedula, evento_nombre, evento_fecha, evento_hora y
+--       evento_lugar. Se sanean igual (C0 + C1 + btrim) y se truncan con
+--       left() a su p_max REAL, verificado en adr076:789-798:
+--       email 254, cedula 32, evento_nombre 200, evento_fecha 80,
+--       evento_hora 20, evento_lugar 200. (e.fecha y e.hora son columnas text:
+--       adr073:130-131 les aplica btrim() directo, asi que el ::text del
+--       SELECT es no-op y left() no puede romper un tipo fecha/hora.)
+--       Los cinco campos NO obligatorios (todos menos email) aceptan NULL:
+--       si quedan vacios tras sanear se pasa NULL, que es exactamente lo que
+--       la RPC ya devolvia con un '' (fn_adr076_texto_limpio con
+--       p_obligatorio = false, adr076:432-433). No requieren relleno.
+--       p_email SI es obligatorio (adr076:789) y ademas la RPC lo valida por
+--       FORMA (adr076:814) y por puntos consecutivos (adr076:819): los tres
+--       controles lanzan 22023. NO se inventa direccion de relleno porque no
+--       hay una valida en el esquema (config_recordatorios no tiene columna
+--       de email; config_global solo guarda templates jsonb) y un dominio
+--       reservado tipo 'example.invalid' provocaria un rebote real y dejaria
+--       estado 'enviado' en email_envios_log de un correo que nadie recibio.
+--       Si el email queda vacio o no pasa la forma tras sanear, la fila se
+--       cuenta en 'errores' y se SALTEA (CONTINUE) sin llamar a la RPC: el
+--       loop sigue vivo, no hay 22023 y no se escribe traza falsa.
+--       La forma se pre-valida con el MISMO patron de adr076:814 copiado
+--       verbatim; si ese patron cambia en adr076, esta copia debe seguirlo.
 --   El escape '\u0080' se escribe en ASCII puro (6 bytes) y lo expande el
 --   motor regex de Postgres, igual que en adr076:448. Nada de bytes > 127.
 --   La firma de la funcion NO cambia: el saneo son variables locales.
@@ -142,6 +173,12 @@
 --   - H4: ticketUrl / enlace de boleteria del cuerpo del correo.
 --   - H5: typo de cabecera X-Origem en la Edge Function.
 --   - WhatsApp: fuera de este ADR.
+--   - R4 (residual, v1.3): la clave de idempotencia
+--         'recordatorio:' || evento_id || ':' || inscrito_id NO se sanea: la
+--         frontera de idempotencia queda intacta por decision explicita. Si
+--         un evento_id o un inscrito_id trajera control C0/C1 o un largo
+--         > 180, la clave pasaria el p_max de 200 (adr076:798) y lanzaria
+--         22023. Se documenta como riesgo residual, no se toca aqui.
 --
 -- IDEMPOTENCIA DE LA MIGRACION (ADR-008)
 --   CREATE OR REPLACE FUNCTION + REVOKE/GRANT: re-ejecutar el archivo entero es
@@ -182,11 +219,17 @@ DECLARE
     v_errores  integer := 0;
     r          record;
     v_resp     jsonb;
-    -- v1.2 (R1/R2): copias saneadas antes de la RPC. Declararlas en el DECLARE
-    -- NO toca la firma ni el RETURNS de la funcion.
-    v_qr_txt   text;
-    v_nombre   text;
-    v_slug_txt text;
+    -- v1.2 (R1/R2) y v1.3 (R3): copias saneadas antes de la RPC. Declararlas
+    -- en el DECLARE NO toca la firma ni el RETURNS de la funcion.
+    v_qr_txt    text;
+    v_nombre    text;
+    v_slug_txt  text;
+    v_email_txt text;
+    v_ced_txt   text;
+    v_evnom_txt text;
+    v_evfec_txt text;
+    v_evhor_txt text;
+    v_evlug_txt text;
 BEGIN
     FOR r IN
         SELECT e.id              AS evento_id,
@@ -263,6 +306,76 @@ BEGIN
             v_nombre := 'Asistente';
         END IF;
 
+        -- ------------------------------------------------------------------
+        -- R3 (v1.3): el mismo saneo para los campos que la auditoria de v1.2
+        -- dejo como riesgo residual. Todos llegan a fn_adr076_texto_limpio
+        -- (adr076:789-798), que lanza 22023 ante control C0/C1 o largo
+        -- > p_max; esa excepcion no la captura nadie y tumbaba el loop.
+        -- ------------------------------------------------------------------
+        v_email_txt := left(
+                           btrim(
+                               regexp_replace(
+                                   regexp_replace(COALESCE(r.inscrito_email, ''),
+                                       '[[:cntrl:]]', '', 'g'),
+                                   '[\u0080-\u009F]', '', 'g')),
+                           254);
+
+        -- p_email es OBLIGATORIO (adr076:789) y ademas la RPC lo valida por
+        -- FORMA (adr076:814) y por puntos consecutivos (adr076:819). No se
+        -- inventa direccion de relleno (ver cabecera, R3): si el email no
+        -- sirve, la fila se cuenta en 'errores' y se salta sin llamar a la
+        -- RPC. El loop sigue vivo y no se escribe traza falsa.
+        IF COALESCE(v_email_txt, '') = ''
+           OR v_email_txt !~ '^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$'
+           OR position('..' IN v_email_txt) > 0
+        THEN
+            v_errores := v_errores + 1;
+            CONTINUE;
+        END IF;
+
+        -- Campos NO obligatorios (p_obligatorio = false en adr076:790-797):
+        -- un NULL es legal y equivale al '' que la RPC ya normalizaba a NULL
+        -- (fn_adr076_texto_limpio, adr076:432-433). No necesitan relleno.
+        v_ced_txt := NULLIF(left(
+                             btrim(
+                                 regexp_replace(
+                                     regexp_replace(COALESCE(r.inscrito_cedula, ''),
+                                         '[[:cntrl:]]', '', 'g'),
+                                     '[\u0080-\u009F]', '', 'g')),
+                             32), '');
+
+        v_evnom_txt := NULLIF(left(
+                               btrim(
+                                   regexp_replace(
+                                       regexp_replace(COALESCE(r.evento_nombre, ''),
+                                           '[[:cntrl:]]', '', 'g'),
+                                       '[\u0080-\u009F]', '', 'g')),
+                               200), '');
+
+        v_evfec_txt := NULLIF(left(
+                               btrim(
+                                   regexp_replace(
+                                       regexp_replace(COALESCE(r.evento_fecha::text, ''),
+                                           '[[:cntrl:]]', '', 'g'),
+                                       '[\u0080-\u009F]', '', 'g')),
+                               80), '');
+
+        v_evhor_txt := NULLIF(left(
+                               btrim(
+                                   regexp_replace(
+                                       regexp_replace(COALESCE(r.evento_hora::text, ''),
+                                           '[[:cntrl:]]', '', 'g'),
+                                       '[\u0080-\u009F]', '', 'g')),
+                               20), '');
+
+        v_evlug_txt := NULLIF(left(
+                               btrim(
+                                   regexp_replace(
+                                       regexp_replace(COALESCE(r.evento_lugar, ''),
+                                           '[[:cntrl:]]', '', 'g'),
+                                       '[\u0080-\u009F]', '', 'g')),
+                               200), '');
+
         -- H1: p_qr_code es OBLIGATORIO en la RPC (adr076 L791).
         -- H9: el CASE por forma (URL http(s) o no) se conserva aunque la Edge
         -- vigente (index.ts:353-361) acepte tambien el codigo corto 'QR-...':
@@ -273,7 +386,7 @@ BEGIN
         -- nunca desaparezca del jsonb (jsonb_strip_nulls) y la Edge Function no
         -- responda 400.
         v_resp := public.enviar_email_registro(
-            p_email             => r.inscrito_email,
+            p_email             => v_email_txt,
             p_nombre            => v_nombre,
             p_qr_code           => CASE
                                        WHEN v_qr_txt ~* '^https?://'
@@ -285,13 +398,15 @@ BEGIN
                                                 ELSE 'https://taquilladirecta.com/'
                                             END
                                    END,
-            p_evento_nombre     => COALESCE(r.evento_nombre, ''),
-            p_evento_fecha      => COALESCE(r.evento_fecha::text, ''),
-            p_evento_hora       => COALESCE(r.evento_hora::text, ''),
-            p_evento_lugar      => COALESCE(r.evento_lugar, ''),
+            -- v1.3 (R3): los cuatro campos de evento y la cedula van saneados
+            -- y truncados a su p_max; NULL (no '') cuando quedan vacios.
+            p_evento_nombre     => v_evnom_txt,
+            p_evento_fecha      => v_evfec_txt,
+            p_evento_hora       => v_evhor_txt,
+            p_evento_lugar      => v_evlug_txt,
             p_idempotency_key   => 'recordatorio:' || r.evento_id || ':' || r.inscrito_id,
             p_tipo              => 'recordatorio',
-            p_cedula            => r.inscrito_cedula,
+            p_cedula            => v_ced_txt,
             p_evento_id         => r.evento_id,
             p_inscrito_id       => r.inscrito_id,
             p_bypass_rate_limit => true
@@ -439,8 +554,11 @@ COMMIT;
 --     Select-String -Path migrations/adr078b_fix_cron_recordatorios.sql -Pattern '[^\x00-\x7F]'
 --
 -- (8) Paridad estructural y permisos de la funcion reemplazada. Solo lectura.
+--     v1.3: se agrega la ultima columna (saneo_r3) para cubrir el saneo nuevo
+--     con un literal que NO cambia si se reescribe el cuerpo: la clase POSIX
+--     [[:cntrl:]] tiene que estar en el fuente de la funcion.
 --     Esperado, en este orden, en una sola fila:
---       true | {search_path=public, pg_temp} | true | true | false | false | true
+--       true | {search_path=public, pg_temp} | true | true | false | false | true | true
 --     SELECT p.prosecdef                                                    AS secdef,
 --            p.proconfig                                                    AS config,
 --            pg_get_functiondef(p.oid)
@@ -451,7 +569,8 @@ COMMIT;
 --            has_function_privilege('authenticated',
 --                'public.fn_enviar_recordatorios_pendientes()', 'EXECUTE')  AS authenticated_puede,
 --            has_function_privilege('service_role',
---                'public.fn_enviar_recordatorios_pendientes()', 'EXECUTE')  AS service_role_puede
+--                'public.fn_enviar_recordatorios_pendientes()', 'EXECUTE')  AS service_role_puede,
+--            pg_get_functiondef(p.oid) LIKE '%[[:cntrl:]]%'                 AS saneo_r3
 --     FROM pg_proc p
 --     JOIN pg_namespace n ON n.oid = p.pronamespace
 --     WHERE n.nspname = 'public'
@@ -459,7 +578,8 @@ COMMIT;
 --       AND p.pronargs = 0;
 --     -- Lectura: secdef = SECURITY DEFINER; config = search_path fijo;
 --     -- el cuerpo conserva el dominio del enlace y el fallback de nombre;
---     -- anon y authenticated NO pueden ejecutarla; service_role SI.
+--     -- anon y authenticated NO pueden ejecutarla; service_role SI;
+--     -- saneo_r3 = el cuerpo trae la clase POSIX de saneo (R1/R2/R3).
 -- ===========================================================================
 -- RE-AGENDA DEL CRON (comentado a proposito; NO ejecutar en este hotfix)
 --   El job ya existe y esta active. Solo si se reconstruye desde cero:
