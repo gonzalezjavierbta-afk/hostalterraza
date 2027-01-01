@@ -170,6 +170,21 @@ Este documento registra todas las decisiones técnicas y de arquitectura relevan
 > | **Estado** | **IMPLEMENTADO EN WORKING TREE Y VERIFICADO** (2026-11-23): sintaxis **2/2**, balance de divs **delta 0**, smoke de helpers puros **11/11**. **Pendiente:** commit, despliegue en `taquilladirecta.com` y **validacion visual en navegador** (KPI + leyenda del donut). |
 > | **Referencias** | `TASKS.md` **TSK-143**; `NEXT.md` hito **-68**; ADR-073 (`evento_inicio`); ADR-095 (`promo.fin` y techo duro); ADR-082 (contrato previo de `content.boletos`). |
 
+> **ADR-008 - NOTA ADITIVA (2027-01-01): fallback estandar y los 2 patrones de `onerror`.** *La ficha de `decisiones/ADR-008-protocolo-de-blindaje-de-assets-silent.md` y la fila de arriba NO se reescriben; esto precisa como se aplico la regla en la deuda cerrada por el commit `86435e2`.*
+>
+> | Campo | Contenido |
+> |---|---|
+> | **ID** | ADR-008 (nota aditiva, sin ADR nuevo) |
+> | **Fecha** | 2027-01-01 |
+> | **Autor** | Documentation Specialist (`@docs-keeper`) sobre el commit `86435e2` (`fix(html): onerror ADR-008 en 36 imgs (fallback assets/logo-isotipo.png)`) |
+> | **Fallback estandar** | **`assets/logo-isotipo.png`** para las 36 imagenes intervenidas. El ejemplo generico de la ADR (`path/to/fallback.png`) sigue siendo valido; el fallback concreto de estos HTML de produccion es el isotipo del sitio. |
+> | **Patron (a) - con `src` real** | `onerror="this.onerror=null;this.src='assets/logo-isotipo.png';"`. El `this.onerror=null` **corta el bucle** de reintentos si el propio fallback falla (sin el, un fallback roto reintenta sin fin). |
+> | **Patron (b) - con `src` vacio o dinamico** | `onerror="if(this.getAttribute('src')){this.onerror=null;this.src='assets/logo-isotipo.png';}"`. El **guard** evita que un `<img>` que aun no tiene `src` asignado (lo llena el JS despues) dispare el fallback antes de tiempo y quede pisado por el isotipo. |
+> | **Alcance ejecutado** | **36 `<img>` en 13 HTML de produccion**: `admin.html`, `evento-app.html`, `evento2.html`, `evento4.html`, `evento5.html`, `evento6.html`, `evento7.html`, `eventologs.html`, `eventopruebascss.html`, `eventovenezuela.html`, `f7.html`, `registroaforo.html`, `serie.html` (`git show --stat 86435e2`: **36 inserciones / 36 borrados**). Quedan **6 menciones `<img>` solo dentro de comentarios `//`** (texto, no etiquetas): no se tocan. |
+> | **Fuera de alcance declarado** | Los **backups NO se tocaron a proposito** (26 `<img>` sin `onerror`): `admin bacup.html`, `eventobackup.html`, `eventovenezuela backup.html`. No son produccion y la deuda se declara abierta alli. |
+> | **Verificacion** | `node --check api/evento-og.js` **1/1 OK**; `node scripts/smoke_all.js` **19 smokes / 16 PASS / 3 FAIL PREEXISTENTES** (sin regresiones atribuibles a este commit). **0 DDL, 0 migraciones, 0 endpoints, 0 IDs del Contrato v112 retirados.** |
+> | **Referencias** | `TASKS.md` nota de delta **"ONERROR ADR-008 EN 36 `<img>`"** (2027-01-01) y **TSK-144** punto 9; `NEXT.md` hito **-69**; commit **`86435e2`**. |
+
 ### IDs de ADR referenciados sin sección propia
 
 | ID | Observación |
